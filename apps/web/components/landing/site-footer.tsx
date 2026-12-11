@@ -23,18 +23,18 @@ export function SiteFooter() {
           </p>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             {isLoggedIn ? (
-              <Button size="lg" className="w-full sm:w-auto" render={<Link href="/app" />}>
+              <Button size="lg" className="w-full sm:w-auto" nativeButton={false} render={<Link href="/app" />}>
                 <LayoutDashboardIcon data-icon="inline-start" />
                 Open Dashboard
                 <ArrowRightIcon data-icon="inline-end" />
               </Button>
             ) : (
               <>
-                <Button size="lg" className="w-full sm:w-auto" render={<Link href="/signup" />}>
+                <Button size="lg" className="w-full sm:w-auto" nativeButton={false} render={<Link href="/signup" />}>
                   <UploadIcon data-icon="inline-start" />
                   Start uploading
                 </Button>
-                <Button variant="outline" size="lg" className="w-full sm:w-auto" render={<Link href="/login" />}>
+                <Button variant="outline" size="lg" className="w-full sm:w-auto" nativeButton={false} render={<Link href="/login" />}>
                   Sign in
                 </Button>
               </>
