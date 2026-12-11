@@ -30,10 +30,6 @@ export function ChatComposer({
   const selectedDocumentIds = useWorkspaceStore((state) => state.selectedDocumentIds);
   const clearScope = useWorkspaceStore((state) => state.clearScope);
   const setActiveView = useWorkspaceStore((state) => state.setActiveView);
-  const chatLayout = useWorkspaceStore((state) => state.chatLayout);
-  const setChatLayout = useWorkspaceStore((state) => state.setChatLayout);
-  const promptMode = useWorkspaceStore((state) => state.promptMode);
-  const setPromptMode = useWorkspaceStore((state) => state.setPromptMode);
 
   const documentsQuery = useGetApiDocuments();
   const documents = documentsQuery.data ?? [];
@@ -116,13 +112,7 @@ export function ChatComposer({
 
   return (
     <div className="shrink-0 bg-gradient-to-t from-background via-background/95 to-background/60 px-4 pt-2 pb-4 sm:px-6">
-      <div
-        className={
-          chatLayout === "wide"
-            ? "mx-auto flex w-full max-w-5xl flex-col items-center gap-1.5"
-            : "mx-auto flex w-full max-w-3xl flex-col items-center gap-1.5"
-        }
-      >
+      <div className="mx-auto flex w-full max-w-3xl flex-col items-center gap-1.5">
         <PromptBar
           className="max-w-none"
           value={value}
@@ -130,10 +120,6 @@ export function ChatComposer({
           onSubmit={handleSubmit}
           onStop={onStop}
           streaming={streaming}
-          mode={promptMode}
-          onModeChange={setPromptMode}
-          layout={chatLayout}
-          onLayoutChange={setChatLayout}
           menuSide="top"
           addItems={addItems}
           toolItems={toolItems}
