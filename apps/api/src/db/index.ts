@@ -2,7 +2,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { getEnv } from "../config/env.js";
-import { BOOTSTRAP_SQL } from "./bootstrap.js";
+import { runMigrations } from "./migrate.js";
 import * as schema from "./schema.js";
 
 export type Db = PostgresJsDatabase<typeof schema>;
@@ -31,28 +31,17 @@ export function getDb(): { db: Db; sql: postgres.Sql } {
   if (!db || !sql) {
     const env = getEnv();
     const prepare = shouldUsePreparedStatements(env.DATABASE_URL, env.DB_PREPARE);
+    // Single-connection pool isn't used; drizzle migrator + advisory lock reuse this pool cleanly.
     sql = postgres(env.DATABASE_URL, { max: 10, prepare });
     db = drizzle(sql, { schema });
   }
   return { db, sql };
 }
 
-/** Runs idempotent DDL: extension, tables, HNSW + GIN indexes. */
+/** Ensures extensions and runs pending Drizzle SQL migrations on backend startup. */
 export async function ensureDbReady(): Promise<void> {
-  const { sql: client } = getDb();
-  for (const stmt of BOOTSTRAP_SQL) {
-    try {
-      await client.unsafe(stmt);
-    } catch (err) {
-      // Managed Postgres (e.g., restricted Supabase roles) may have vector/pgcrypto pre-enabled.
-      const extMatch = /CREATE EXTENSION IF NOT EXISTS (\w+)/i.exec(stmt);
-      if (extMatch) {
-        const existing = await client`SELECT 1 FROM pg_extension WHERE extname = ${extMatch[1]!}`;
-        if (existing.length > 0) continue;
-      }
-      throw err;
-    }
-  }
+  if (!getEnv().AUTO_MIGRATE) return;
+  await runMigrations();
 }
 
 export async function checkDb(): Promise<boolean> {

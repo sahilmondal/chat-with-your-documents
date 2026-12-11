@@ -8,12 +8,13 @@ import type { AiProvider } from "@repo/providers/ai";
 import { LocalStorageProvider } from "@repo/providers/storage";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
 import request from "supertest";
 import { expect } from "vitest";
 import { createApp } from "../src/app.js";
 import { resetEnvCache } from "../src/config/env.js";
-import { BOOTSTRAP_SQL } from "../src/db/bootstrap.js";
 import type { Db } from "../src/db/index.js";
+import { migrationsFolderPath } from "../src/db/migrate.js";
 import { documentChunks, documents, documentVersions, user } from "../src/db/schema.js";
 
 // --- Test env (must be set before any getEnv() call) ---
@@ -34,9 +35,9 @@ export async function getTestDb(): Promise<Db> {
   if (!db) {
     pglite = await PGlite.create({ extensions: { vector, pgcrypto } });
     const pg = drizzle(pglite);
-    for (const stmt of BOOTSTRAP_SQL) {
-      await pg.execute(sql.raw(stmt));
-    }
+    await pg.execute(sql.raw("CREATE EXTENSION IF NOT EXISTS vector"));
+    await pg.execute(sql.raw("CREATE EXTENSION IF NOT EXISTS pgcrypto"));
+    await migrate(pg, { migrationsFolder: migrationsFolderPath() });
     db = pg as unknown as Db;
   }
   return db;

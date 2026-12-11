@@ -33,6 +33,13 @@ const EnvSchema = z
         .optional()
         .transform((v) => (v === undefined ? undefined : v === true || v === "true")),
     ),
+    AUTO_MIGRATE: z.preprocess(
+      (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+      z
+        .union([z.boolean(), z.enum(["true", "false"])])
+        .default(true)
+        .transform((v) => v === true || v === "true"),
+    ),
     REDIS_URL: optionalNonEmpty,
     RUN_WORKER: z.preprocess(
       (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),

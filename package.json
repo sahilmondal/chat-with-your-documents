@@ -1,6 +1,13 @@
 {
   "name": "virallens-assesment-RAG",
   "private": true,
+  "//db-scripts-usage": {
+    "db:generate": "Generate SQL migration files in apps/api/drizzle from schema changes (apps/api/src/db/schema.ts).",
+    "db:migrate": "Apply pending Drizzle SQL migrations in apps/api/drizzle (also runs automatically on API/worker startup when AUTO_MIGRATE=true).",
+    "db:push": "Push schema directly to Postgres without creating migration files (rapid local prototyping only; do not use in production).",
+    "db:check": "Verify apps/api/drizzle migration snapshots are consistent with schema.ts.",
+    "db:studio": "Launch Drizzle Studio web UI to inspect database tables and rows."
+  },
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
@@ -8,10 +15,16 @@
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
     "check-types": "turbo run check-types",
     "test": "turbo run test",
+    "db:generate": "bun --filter api db:generate",
+    "db:migrate": "bun --filter api db:migrate",
+    "db:push": "bun --filter api db:push",
+    "db:check": "bun --filter api db:check",
+    "db:studio": "bun --filter api db:studio",
     "openapi:generate": "bun --filter api openapi:generate",
     "codegen": "bun --filter @repo/ui-clients codegen"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "prettier": "3.9.6",
     "turbo": "^2.11.14",
     "typescript": "7.0.2"
