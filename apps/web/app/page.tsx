@@ -18,8 +18,12 @@ export default function Page() {
     <div className="flex min-h-svh flex-col bg-background text-foreground">
       <SiteHeader />
       <main className="flex flex-col">
-        <section aria-label="Introduction" className="border-b border-border">
-          <div className="mx-auto flex w-full max-w-6xl flex-col gap-12 px-6 pt-14 pb-16 sm:pt-20 sm:pb-20">
+        <section aria-label="Introduction" className="relative overflow-hidden border-b border-border">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[520px] bg-[linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] bg-[size:64px_64px] opacity-30 [mask-image:radial-gradient(ellipse_70%_65%_at_50%_0%,#000_15%,transparent_100%)]"
+          />
+          <div className="mx-auto flex w-full max-w-6xl flex-col gap-12 px-6 pt-16 pb-16 sm:gap-14 sm:pt-24 sm:pb-24">
             <Hero />
             <AppFrame />
           </div>
