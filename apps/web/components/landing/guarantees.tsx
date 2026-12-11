@@ -83,22 +83,22 @@ const GUARANTEES: Guarantee[] = [
 
 export function Guarantees() {
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex max-w-2xl flex-col gap-3">
+    <div className="grid gap-10 lg:grid-cols-[320px_1fr] lg:items-start lg:gap-14">
+      <div className="flex flex-col gap-3">
         <h2 className="text-3xl font-semibold tracking-tight text-balance">
           Six guarantees, kept by construction
         </h2>
-        <p className="leading-relaxed text-muted-foreground">
-          Not policies or promises. Each one is how the system is built, and
-          each row below says exactly how.
+        <p className="text-base leading-relaxed text-muted-foreground">
+          Not policies or promises. Each one is enforced in the schema,
+          retrieval query, and UI.
         </p>
       </div>
       <Accordion multiple defaultValue={["citations"]} className="border-t border-border">
         {GUARANTEES.map((g) => (
           <AccordionItem key={g.id} value={g.id} className="border-b border-border">
             <AccordionTrigger className="gap-4 py-5 hover:no-underline">
-              <span className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-6">
-                <span className="flex shrink-0 items-center gap-3 text-[15px] font-medium sm:w-72">
+              <span className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-5">
+                <span className="flex shrink-0 items-center gap-2.5 text-[15px] font-medium sm:w-64">
                   <g.icon aria-hidden className="size-4 shrink-0 text-primary" />
                   {g.title}
                 </span>
@@ -106,9 +106,9 @@ export function Guarantees() {
               </span>
             </AccordionTrigger>
             <AccordionContent className="pb-5">
-              <div className="flex flex-col gap-2 sm:pl-7">
-                <p className="max-w-3xl leading-relaxed text-muted-foreground">{g.detail}</p>
-                <p className="font-mono text-xs text-muted-foreground">{g.spec}</p>
+              <div className="flex flex-col gap-2 sm:pl-6.5">
+                <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">{g.detail}</p>
+                <p className="font-mono text-xs text-muted-foreground/80">{g.spec}</p>
               </div>
             </AccordionContent>
           </AccordionItem>
