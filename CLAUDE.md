@@ -8,10 +8,10 @@ This repository was planned and built using structured AI engineering workflows 
   - `ponytail`: Keep changes minimal, complete, and free of speculative abstractions while never cutting validation, security, or edge-case correctness.
   - `shadcn`: Enforce Base UI (`@base-ui/react`) composition (`render` prop instead of `asChild`), `FieldGroup`/`Field`, semantic tokens, `gap-*` spacing, and shadcn chat primitives (`MessageScroller`, `Message`, `Bubble`, `Marker`, `Trace`).
   - `frontend-design` & `design-taste-frontend`: Guide the landing page (`/`) toward a high-contrast architectural layout with an interactive `app-frame` product preview and zero generic AI landing-page clichés.
-- **Planning (`docs/plans/`)**:
+- **Planning & AI Setup (`docs/`)**:
   - `docs/plans/backend-plan.md`: Schema, Better Auth integration, table-aware PDF parsing, versioning semantics, hybrid retrieval, and Orval OpenAPI pipeline.
   - `docs/plans/frontend-plan.md`: Disjoint ownership between landing page (`/`) and authenticated RAG workspace (`/login`, `/signup`, `/app`).
-  - `docs/plans/final-polish-plan.md`: Verification checklist, deployment hygiene, and submission deliverables.
+  - `docs/ai-setup.md`: Detailed skill setup, main prompts, workflow stages, and review catches.
 
 ## Main Prompts & Workflow
 
