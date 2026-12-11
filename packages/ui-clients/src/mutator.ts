@@ -89,12 +89,17 @@ export function buildHeaders(extra?: Record<string, string>): Record<string, str
 /** Custom fetch instance used by all generated hooks. */
 export async function apiMutator<T>(config: MutatorConfig): Promise<T> {
   const isForm = typeof FormData !== "undefined" && config.data instanceof FormData;
+  const headers = buildHeaders(config.headers);
+  if (isForm) {
+    // Let fetch compute the multipart boundary; Orval passes a bare Content-Type.
+    delete headers["Content-Type"];
+    delete headers["content-type"];
+  } else if (config.data !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
   const res = await fetch(buildUrl(config.url, config.params), {
     method: config.method,
-    headers: {
-      ...buildHeaders(config.headers),
-      ...(config.data !== undefined && !isForm ? { "Content-Type": "application/json" } : {}),
-    },
+    headers,
     body: config.data === undefined ? undefined : isForm ? (config.data as FormData) : JSON.stringify(config.data),
     credentials: "include",
     signal: config.signal,
