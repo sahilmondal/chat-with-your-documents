@@ -7,6 +7,7 @@ import { account, session, user, verification } from "../db/schema.js";
 
 function buildAuth(db: Db) {
   const env = getEnv();
+  const isHttps = env.BETTER_AUTH_URL.startsWith("https://");
   return betterAuth({
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
@@ -17,6 +18,14 @@ function buildAuth(db: Db) {
     }),
     emailAndPassword: { enabled: true },
     plugins: [bearer()],
+    ...(isHttps
+      ? {
+          advanced: {
+            useSecureCookies: true,
+            defaultCookieAttributes: { sameSite: "none", secure: true },
+          },
+        }
+      : {}),
   });
 }
 

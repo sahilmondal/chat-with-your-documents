@@ -109,7 +109,8 @@ export async function apiMutator<T>(config: MutatorConfig): Promise<T> {
   const isJson = (res.headers.get("content-type") ?? "").includes("application/json");
   const payload: unknown = isJson && text ? JSON.parse(text) : text;
   if (!res.ok) {
-    const err = (payload as { error?: { code?: string; message?: string } } | null)?.error;
+    const obj = payload as { error?: { code?: string; message?: string }; code?: string; message?: string } | null;
+    const err = obj?.error ?? obj;
     throw new ApiError(res.status, err?.code ?? "REQUEST_FAILED", err?.message ?? `Request failed (${res.status})`);
   }
   return payload as T;

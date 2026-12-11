@@ -24,11 +24,12 @@ export interface AppDeps {
 export function createApp(deps: AppDeps = {}): Express {
   const env = getEnv();
   const app = express();
+  app.set("trust proxy", 1);
   if (deps.db) app.set("db", deps.db);
   if (deps.ai) app.set("ai", deps.ai);
   if (deps.storage) app.set("storage", deps.storage);
 
-  app.use(helmet());
+  app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
   app.use(
     cors({
       origin: corsOrigins(env),

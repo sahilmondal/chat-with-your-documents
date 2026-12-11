@@ -39,7 +39,8 @@ export async function streamChatMessage(
   captureAuthTokenFrom(res);
   if (!res.ok || !res.body) {
     const payload = await res.json().catch(() => null);
-    const err = (payload as { error?: { code?: string; message?: string } } | null)?.error;
+    const obj = payload as { error?: { code?: string; message?: string }; code?: string; message?: string } | null;
+    const err = obj?.error ?? obj;
     throw new ApiError(res.status, err?.code ?? "REQUEST_FAILED", err?.message ?? `Request failed (${res.status})`);
   }
 
