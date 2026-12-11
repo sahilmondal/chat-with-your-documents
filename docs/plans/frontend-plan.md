@@ -42,8 +42,8 @@ To enable clean parallel execution and separate PRs without merge conflicts:
 ### Routes & Pages
 1. **`/login` & `/signup`**:
    - Clean split or centered card layout using shadcn `Card`, `FieldGroup`, `Field`, `FieldLabel`, `Input`, `Button`, `Alert`, `Spinner`.
-   - Calls Orval `usePostApiAuthLogin` / `usePostApiAuthRegister`, updates Zustand `useAuthStore` (`token`, `user`), and redirects to `/app`.
-   - Protected route wrapper on `/app`: checks auth via `useGetApiAuthMe`, redirects unauthenticated users to `/login`.
+   - Calls Orval Better Auth hooks (`usePostApiAuthSignInEmail` / `usePostApiAuthSignUpEmail`), updates Zustand `useAuthStore` (`token`, `user`), and redirects to `/app`.
+   - Protected route wrapper on `/app`: checks auth via `useGetApiAuthGetSession`, redirects unauthenticated users to `/login`.
 
 2. **`/app` (Unified Document & Chat Workspace)**:
    Uses shadcn `SidebarProvider` / `Sidebar` / `SidebarInset` + responsive drawers:

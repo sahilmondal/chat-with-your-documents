@@ -6,7 +6,7 @@ Build a production-grade, multi-tenant RAG backend in TypeScript (`apps/api`) ba
 
 Every design decision directly addresses the ViralLens brief's core user pain points:
 1. **Accuracy & Verifiability**: Hybrid search (pgvector cosine + Postgres full-text `tsvector` with RRF), strict relevance threshold gating, low-temperature grounded prompting (`temperature: 0.1`), and verified inline `[1]` citations linking to exact document, version, page number, and quoted chunk.
-2. **Strict Tenant Privacy**: JWT authentication (`jose`) + Node `scrypt` password hashing; every database query and storage lookup is scoped by `req.user.id`.
+2. **Strict Tenant Privacy**: Authentication powered by **Better Auth** (`better-auth` with `drizzleAdapter` on PostgreSQL + `emailAndPassword` + `bearer()` plugin); every database query and storage lookup is scoped by `req.user.id`.
 3. **Document Versioning**: Re-uploading a document (same normalized key or explicit `POST /api/documents/:id/versions`) creates `versionNumber + 1` in `processing` state and atomically supersedes prior versions only after indexing succeeds. Retrieval queries strictly filter `dv.is_active = true`.
 4. **Table-Heavy PDFs**: Coordinate-aware `pdfjs-dist` parser that groups text items by `(x, y)` to reconstruct Markdown tables and preserve page numbers; table-aware chunker that keeps tables intact (or repeats headers across split chunks).
 5. **Unfamiliar Documents**: Single Gemini ingestion call generates `summary`, `keyTopics`, and `suggestedQuestions` per document version so users immediately understand uploaded files.
@@ -24,7 +24,8 @@ Every design decision directly addresses the ViralLens brief's core user pain po
   - Summarization LLM: `gemini-2.5-flash-lite` or `gemini-2.5-flash` (env-configurable)
   - Embeddings: `gemini-embedding-001` with `outputDimensionality: 768` (env-configurable via `GEMINI_EMBEDDING_MODEL`)
 - **Document Parsing**: `pdfjs-dist` (layout/table-aware PDF parsing with page numbers), `mammoth` (DOCX text extraction), built-in CSV/MD/TXT parsers
-- **OpenAPI & Codegen**: `zod` + `@asteasolutions/zod-to-openapi` -> `/openapi.json` -> `orval` generating `packages/ui-clients` (`@tanstack/react-query` hooks + TypeScript models)
+- **Authentication**: `better-auth` with `drizzleAdapter(db, { provider: "pg" })`, `emailAndPassword: { enabled: true }`, and `bearer()` plugin (`better-auth/plugins`) so both HttpOnly cookies and `Authorization: Bearer <token>` work seamlessly across local and Vercel-to-Dokploy deployments.
+- **OpenAPI & Codegen**: `zod` + `@asteasolutions/zod-to-openapi` -> `/openapi.json` (including Better Auth endpoints `/api/auth/sign-up/email`, `/api/auth/sign-in/email`, `/api/auth/sign-out`, `/api/auth/get-session`) -> `orval` generating `packages/ui-clients` (`@tanstack/react-query` hooks + TypeScript models)
 - **Testing**: `vitest` + `supertest` (unit tests for parser, chunker, RRF/gating, versioning, and integration tests for auth isolation & hard delete)
 
 ---
@@ -53,10 +54,11 @@ Clean provider modules (supporting `@repo/providers/ai` and `@repo/providers/sto
   - `LocalStorageProvider`: writes safely under `UPLOAD_DIR/<userId>/<documentId>/<versionId>/<filename>` with path traversal guards
 
 ### `apps/api`
-- `src/config/env.ts`: Zod-validated environment variables (`DATABASE_URL`, `JWT_SECRET`, `GOOGLE_GENERATIVE_AI_API_KEY`, `PORT`, `CORS_ORIGIN`, `UPLOAD_DIR`, `GEMINI_CHAT_MODEL`, `GEMINI_EMBEDDING_MODEL`)
-- `src/db/schema.ts`: Drizzle tables (`users`, `documents`, `documentVersions`, `documentChunks`, `chatSessions`, `chatMessages`) + SQL migration/init ensuring `CREATE EXTENSION IF NOT EXISTS vector` and HNSW + GIN indexes
+- `src/config/env.ts`: Zod-validated environment variables (`DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_GENERATIVE_AI_API_KEY`, `PORT`, `CORS_ORIGIN`, `UPLOAD_DIR`, `GEMINI_CHAT_MODEL`, `GEMINI_EMBEDDING_MODEL`)
+- `src/db/schema.ts`: Drizzle tables — Better Auth tables (`user`, `session`, `account`, `verification` with `text` IDs) + app tables (`documents`, `documentVersions`, `documentChunks` with 768-dim `vector` + `tsvector`, `chatSessions`, `chatMessages` referencing `user.id` as `text`) + SQL migration/init ensuring `CREATE EXTENSION IF NOT EXISTS vector` and HNSW + GIN indexes
 - `src/db/index.ts`: Drizzle client + connection helper + `ensureDbReady()`
-- `src/middleware/auth.ts`: `requireAuth` (reads `Authorization: Bearer <token>` or `doclens_token` HttpOnly cookie, verifies JWT via `jose`)
+- `src/auth/index.ts`: `betterAuth({ database: drizzleAdapter(db, { provider: 'pg', schema }), emailAndPassword: { enabled: true }, plugins: [bearer()], trustedOrigins: [...] })`
+- `src/middleware/auth.ts`: `requireAuth` calling `auth.api.getSession({ headers: fromNodeHeaders(req.headers) })` and attaching `req.user` (`{ id, email, name }`)
 - `src/middleware/error.ts`: Central Express error handler returning consistent `ErrorResponse` JSON
 - `src/services/parser.service.ts`:
   - `parseDocument(buffer, mimeType, fileName)` -> `{ pages: ParsedPage[], pageCount: number }`
@@ -78,7 +80,7 @@ Clean provider modules (supporting `@repo/providers/ai` and `@repo/providers/sto
 - `src/openapi/registry.ts`: Builds OpenAPI 3.0 spec from `@repo/common` Zod schemas and serves `/openapi.json`
 - `src/routes/`:
   - `health.routes.ts` (`GET /api/health`)
-  - `auth.routes.ts` (`POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`)
+  - Better Auth handler mounted at `/api/auth` (`toNodeHandler(auth)` mounted before `express.json()`): `POST /api/auth/sign-up/email`, `POST /api/auth/sign-in/email`, `POST /api/auth/sign-out`, `GET /api/auth/get-session`
   - `documents.routes.ts` (`GET /api/documents`, `POST /api/documents`, `GET /api/documents/:id`, `POST /api/documents/:id/versions`, `GET /api/documents/:id/versions/:versionId/file`, `GET /api/documents/:id/chunks`, `DELETE /api/documents/:id`)
   - `chat.routes.ts` (`GET /api/chat/sessions`, `POST /api/chat/sessions`, `GET /api/chat/sessions/:id`, `PATCH /api/chat/sessions/:id`, `DELETE /api/chat/sessions/:id`, `POST /api/chat/sessions/:id/messages`)
 - `Dockerfile` & `.dockerignore`: Multi-stage production Dockerfile for Dokploy deployment
@@ -97,10 +99,10 @@ Clean provider modules (supporting `@repo/providers/ai` and `@repo/providers/sto
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/api/health` | Health + DB readiness check |
-| `POST` | `/api/auth/register` | Create user account, set cookie + return `{ user, token }` |
-| `POST` | `/api/auth/login` | Authenticate user, set cookie + return `{ user, token }` |
-| `POST` | `/api/auth/logout` | Clear auth cookie |
-| `GET` | `/api/auth/me` | Return current authenticated user |
+| `POST` | `/api/auth/sign-up/email` | Better Auth email+password registration (sets session cookie & `set-auth-token` header / token) |
+| `POST` | `/api/auth/sign-in/email` | Better Auth email+password sign in (sets session cookie & `set-auth-token` header / token) |
+| `POST` | `/api/auth/sign-out` | Better Auth sign out (invalidates session & clears cookie) |
+| `GET` | `/api/auth/get-session` | Better Auth current session + user |
 | `GET` | `/api/documents` | List user's documents with active version metadata & version count |
 | `POST` | `/api/documents` | Multipart upload (`file`, optional `title`, `replaceExisting`) |
 | `GET` | `/api/documents/:id` | Get document details, active version summary/topics/questions, and version history |
