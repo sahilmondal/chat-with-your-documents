@@ -17,8 +17,8 @@ import {
   LogOutIcon,
   MessageSquareIcon,
   PlusIcon,
-  ScanSearchIcon,
   Trash2Icon,
+  XIcon,
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
+  SidebarGroupAction,
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarHeader,
@@ -38,12 +39,20 @@ import {
   SidebarSeparator,
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Orb, type OrbLook } from "@/components/ui/thinking-orbs";
 import { toast } from "@/components/ui/toast";
 import { StatusBadge, VersionBadge } from "@/components/documents/document-badges";
 import { ThemeToggle } from "@/components/workspace/theme-toggle";
 import { apiErrorMessage } from "@/lib/api-error";
 import { useAuthStore } from "@/stores/use-auth-store";
-import { useWorkspaceStore } from "@/stores/use-workspace-store";
+import { useWorkspaceStore, type AgentActivity } from "@/stores/use-workspace-store";
+
+const SIDEBAR_ORB: Record<AgentActivity, OrbLook> = {
+  idle: { state: "base" },
+  searching: { state: "searching", variant: "lighthouse" },
+  streaming: { state: "working", variant: "gyro" },
+  error: { state: "retrying" },
+};
 
 export function WorkspaceSidebar() {
   const router = useRouter();
@@ -55,7 +64,9 @@ export function WorkspaceSidebar() {
   const selectedDocumentIds = useWorkspaceStore((state) => state.selectedDocumentIds);
   const toggleDocumentId = useWorkspaceStore((state) => state.toggleDocumentId);
   const setSelectedDocumentIds = useWorkspaceStore((state) => state.setSelectedDocumentIds);
+  const clearScope = useWorkspaceStore((state) => state.clearScope);
   const setActiveView = useWorkspaceStore((state) => state.setActiveView);
+  const agentActivity = useWorkspaceStore((state) => state.agentActivity);
   const resetWorkspace = useWorkspaceStore((state) => state.resetWorkspace);
 
   const sessionQuery = useGetApiAuthGetSession();
@@ -117,31 +128,33 @@ export function WorkspaceSidebar() {
 
   const user = sessionQuery.data?.user ?? storeUser;
   const initials = (user?.name ?? user?.email ?? "?").slice(0, 1).toUpperCase();
+  const orbLook = SIDEBAR_ORB[agentActivity];
 
   return (
     <Sidebar>
-      <SidebarHeader>
+      <SidebarHeader className="gap-3 p-3">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" render={<Link href="/" />}>
-              <span className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-                <ScanSearchIcon />
+              <span className="flex aspect-square size-8 items-center justify-center rounded-lg border bg-card text-primary shadow-xs">
+                <Orb {...orbLook} size={20} label="DocLens AI" />
               </span>
               <span className="flex flex-col gap-0.5 leading-none">
-                <span className="font-medium">DocLens</span>
-                <span className="text-xs text-muted-foreground">Chat with documents</span>
+                <span className="font-semibold tracking-tight">DocLens</span>
+                <span className="text-xs text-muted-foreground">Document intelligence</span>
               </span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
-        <Button onClick={handleNewChat} disabled={createSession.isPending}>
+        <Button onClick={handleNewChat} disabled={createSession.isPending} className="w-full justify-start">
           <PlusIcon data-icon="inline-start" />
           New chat
         </Button>
       </SidebarHeader>
+
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel>Chats</SidebarGroupLabel>
+          <SidebarGroupLabel>Conversations</SidebarGroupLabel>
           <SidebarGroupContent>
             {sessionsQuery.isLoading ? (
               <div className="flex flex-col gap-2 p-2">
@@ -160,7 +173,7 @@ export function WorkspaceSidebar() {
                       }}
                     >
                       <MessageSquareIcon />
-                      <span>{session.title}</span>
+                      <span className="truncate">{session.title}</span>
                     </SidebarMenuButton>
                     <SidebarMenuAction
                       aria-label={`Delete ${session.title}`}
@@ -180,9 +193,17 @@ export function WorkspaceSidebar() {
             )}
           </SidebarGroupContent>
         </SidebarGroup>
+
         <SidebarSeparator />
+
         <SidebarGroup>
           <SidebarGroupLabel>Document scope</SidebarGroupLabel>
+          {selectedDocumentIds.length > 0 ? (
+            <SidebarGroupAction title="Reset scope to all documents" onClick={clearScope}>
+              <XIcon />
+              <span className="sr-only">Reset document scope</span>
+            </SidebarGroupAction>
+          ) : null}
           <SidebarGroupContent>
             {documentsQuery.isLoading ? (
               <div className="flex flex-col gap-2 p-2">
@@ -215,36 +236,43 @@ export function WorkspaceSidebar() {
                     <span>All active documents</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
-                {documents.map((doc) => (
-                  <SidebarMenuItem key={doc.id}>
-                    <SidebarMenuButton
-                      isActive={selectedDocumentIds.includes(doc.id)}
-                      onClick={() => toggleDocumentId(doc.id)}
-                      className="pr-28"
-                    >
-                      <Checkbox
-                        checked={selectedDocumentIds.includes(doc.id)}
-                        tabIndex={-1}
-                        aria-hidden
-                        className="pointer-events-none"
-                      />
-                      <FileTextIcon />
-                      <span className="truncate">{doc.title}</span>
-                    </SidebarMenuButton>
-                    <span className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-1">
-                      <VersionBadge version={(doc.latestVersion ?? doc.activeVersion)?.versionNumber} />
-                      {(doc.latestVersion ?? doc.activeVersion) ? (
-                        <StatusBadge status={(doc.latestVersion ?? doc.activeVersion)!.status} />
-                      ) : null}
-                    </span>
-                  </SidebarMenuItem>
-                ))}
+                {documents.map((doc) => {
+                  const latestOrActive = doc.latestVersion ?? doc.activeVersion;
+                  const processing = latestOrActive?.status === "processing";
+                  return (
+                    <SidebarMenuItem key={doc.id}>
+                      <SidebarMenuButton
+                        isActive={selectedDocumentIds.includes(doc.id)}
+                        onClick={() => toggleDocumentId(doc.id)}
+                        className="pr-24"
+                      >
+                        <Checkbox
+                          checked={selectedDocumentIds.includes(doc.id)}
+                          tabIndex={-1}
+                          aria-hidden
+                          className="pointer-events-none"
+                        />
+                        {processing ? (
+                          <Orb state="compacting" size={14} className="shrink-0 text-primary" />
+                        ) : (
+                          <FileTextIcon />
+                        )}
+                        <span className="truncate">{doc.title}</span>
+                      </SidebarMenuButton>
+                      <span className="pointer-events-none absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-1">
+                        <VersionBadge version={latestOrActive?.versionNumber} />
+                        {latestOrActive ? <StatusBadge status={latestOrActive.status} /> : null}
+                      </span>
+                    </SidebarMenuItem>
+                  );
+                })}
               </SidebarMenu>
             )}
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarFooter>
+
+      <SidebarFooter className="border-t border-sidebar-border/80 p-2">
         <div className="flex items-center gap-2 px-1 py-1">
           <Avatar className="size-8">
             <AvatarFallback>{initials}</AvatarFallback>

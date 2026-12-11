@@ -13,17 +13,11 @@ import {
   type Citation,
   type ConfidenceLevel,
   type DocumentListItem,
+  type SessionDetail,
 } from "@repo/ui-clients";
-import { MessageSquareIcon, SparklesIcon } from "lucide-react";
+import { ArrowUpRightIcon, FileTextIcon, SparklesIcon, UploadIcon } from "lucide-react";
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
 import { Marker, MarkerContent } from "@/components/ui/marker";
 import {
   MessageScroller,
@@ -34,25 +28,20 @@ import {
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Orb } from "@/components/ui/thinking-orbs";
 import { toast } from "@/components/ui/toast";
-import {
-  Trace,
-  TraceDescription,
-  TraceIcon,
-  TraceLine,
-  TraceTitle,
-} from "@/components/ui/trace";
 import { ChatComposer } from "@/components/chat/chat-composer";
-import { ChatMessageItem } from "@/components/chat/chat-message-item";
+import { ChatMessageItem, type StreamPhase } from "@/components/chat/chat-message-item";
 import { apiErrorMessage } from "@/lib/api-error";
 import { useWorkspaceStore } from "@/stores/use-workspace-store";
 
 interface StreamingState {
   userText: string;
+  userCreatedAt: string;
   text: string;
   citations: Citation[];
   confidence: ConfidenceLevel;
-  status: "retrieving" | "streaming";
+  status: StreamPhase;
 }
 
 function suggestedQuestionsFrom(documents: DocumentListItem[]): string[] {
@@ -61,7 +50,7 @@ function suggestedQuestionsFrom(documents: DocumentListItem[]): string[] {
     if (doc.activeVersion?.status !== "ready") continue;
     for (const question of doc.activeVersion.suggestedQuestions ?? []) {
       if (!questions.includes(question)) questions.push(question);
-      if (questions.length >= 6) return questions;
+      if (questions.length >= 4) return questions;
     }
   }
   return questions;
@@ -75,6 +64,9 @@ export function ChatView() {
   const openInspector = useWorkspaceStore((state) => state.openInspector);
   const pendingPrompt = useWorkspaceStore((state) => state.pendingPrompt);
   const setPendingPrompt = useWorkspaceStore((state) => state.setPendingPrompt);
+  const setActiveView = useWorkspaceStore((state) => state.setActiveView);
+  const chatLayout = useWorkspaceStore((state) => state.chatLayout);
+  const setAgentActivity = useWorkspaceStore((state) => state.setAgentActivity);
 
   const [streaming, setStreaming] = useState<StreamingState | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -87,7 +79,9 @@ export function ChatView() {
   const documentsQuery = useGetApiDocuments();
 
   const messages: ChatMessage[] = detailQuery.data?.messages ?? [];
-  const suggestions = suggestedQuestionsFrom(documentsQuery.data ?? []);
+  const documents = documentsQuery.data ?? [];
+  const readyDocuments = documents.filter((doc) => doc.activeVersion?.status === "ready");
+  const suggestions = suggestedQuestionsFrom(documents);
 
   async function send(text: string) {
     const content = text.trim();
@@ -95,7 +89,18 @@ export function ChatView() {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    setStreaming({ userText: content, text: "", citations: [], confidence: null, status: "retrieving" });
+
+    const userCreatedAt = new Date().toISOString();
+    setAgentActivity("searching");
+    setStreaming({
+      userText: content,
+      userCreatedAt,
+      text: "",
+      citations: [],
+      confidence: null,
+      status: "retrieving",
+    });
+
     try {
       let sessionId = activeSessionId;
       if (!sessionId) {
@@ -104,7 +109,8 @@ export function ChatView() {
         setActiveSessionId(sessionId);
         await queryClient.invalidateQueries({ queryKey: getGetApiChatSessionsQueryKey() });
       }
-      await streamChatMessage(
+
+      const finalMessage = await streamChatMessage(
         sessionId,
         { content, documentIds: selectedDocumentIds.length > 0 ? selectedDocumentIds : undefined },
         {
@@ -114,16 +120,57 @@ export function ChatView() {
             );
           },
           onDelta: (delta) => {
-            setStreaming((state) => (state ? { ...state, status: "streaming", text: state.text + delta } : state));
+            setAgentActivity("streaming");
+            setStreaming((state) =>
+              state ? { ...state, status: "streaming", text: state.text + delta } : state,
+            );
           },
         },
         { signal: controller.signal },
       );
-      await queryClient.invalidateQueries({ queryKey: getGetApiChatSessionsIdQueryKey(sessionId) });
-      await queryClient.invalidateQueries({ queryKey: getGetApiChatSessionsQueryKey() });
+
+      // Optimistically commit the turn into cache before clearing `streaming` so there is zero flash.
+      const detailKey = getGetApiChatSessionsIdQueryKey(sessionId);
+      queryClient.setQueryData<SessionDetail>(detailKey, (existing) => {
+        const prevMessages = existing?.messages ?? [];
+        const userMsg: ChatMessage = {
+          id: `optimistic-user-${Date.now()}`,
+          sessionId,
+          role: "user",
+          content,
+          citations: null,
+          confidence: null,
+          createdAt: userCreatedAt,
+        };
+        if (!existing) return existing;
+        return {
+          ...existing,
+          messages: [...prevMessages, userMsg, finalMessage],
+        };
+      });
+
+      setStreaming(null);
+      setAgentActivity("idle");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: detailKey }),
+        queryClient.invalidateQueries({ queryKey: getGetApiChatSessionsQueryKey() }),
+      ]);
     } catch (cause) {
-      if (controller.signal.aborted) return;
-      toast.add({ title: "Message failed", description: apiErrorMessage(cause, "Try again."), type: "error" });
+      if (controller.signal.aborted) {
+        setAgentActivity("idle");
+        return;
+      }
+      setAgentActivity("error");
+      toast.add({
+        title: "Message failed",
+        description: apiErrorMessage(cause, "Try again."),
+        type: "error",
+      });
+      setTimeout(() => {
+        if (useWorkspaceStore.getState().agentActivity === "error") {
+          setAgentActivity("idle");
+        }
+      }, 3000);
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
       setStreaming(null);
@@ -145,61 +192,81 @@ export function ChatView() {
 
   function handleStop() {
     abortRef.current?.abort();
+    setStreaming(null);
+    setAgentActivity("idle");
   }
 
   const showEmpty = messages.length === 0 && !streaming && !detailQuery.isLoading;
+  const containerWidth = chatLayout === "wide" ? "max-w-5xl" : "max-w-3xl";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {detailQuery.isLoading && activeSessionId ? (
-        <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 overflow-hidden p-4">
-          <Skeleton className="h-16 w-full" />
-          <Skeleton className="h-32 w-full" />
-          <Skeleton className="h-16 w-2/3 self-end" />
+        <div className={cn("mx-auto flex w-full flex-1 flex-col gap-5 overflow-hidden p-6", containerWidth)}>
+          <Skeleton className="h-14 w-2/3 self-end rounded-2xl" />
+          <Skeleton className="h-28 w-full rounded-2xl" />
+          <Skeleton className="h-20 w-4/5 rounded-2xl" />
         </div>
       ) : showEmpty ? (
-        <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
-          <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-4">
-            <Empty>
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <MessageSquareIcon />
-                </EmptyMedia>
-                <EmptyTitle>Ask your documents anything</EmptyTitle>
-                <EmptyDescription>
-                  Answers stream back with clickable citations, so you can verify every line
-                  against the source.
-                </EmptyDescription>
-              </EmptyHeader>
-              {suggestions.length > 0 ? (
-                <EmptyContent>
-                  <p className="text-xs font-medium text-muted-foreground">
-                    Suggested from your documents
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-8 sm:px-6">
+          <div className={cn("mx-auto flex w-full flex-1 flex-col justify-center gap-8", containerWidth)}>
+            <div className="flex flex-col items-center gap-4 text-center">
+              <div className="flex size-16 items-center justify-center rounded-2xl border bg-card text-primary shadow-sm">
+                <Orb state="base" size={40} label="DocLens AI" />
+              </div>
+              <div className="flex max-w-md flex-col gap-1.5">
+                <h1 className="text-xl font-semibold tracking-tight">
+                  Ask your documents anything
+                </h1>
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  Answers stream with verified citations so you can inspect every claim against the
+                  exact source page or table.
+                </p>
+              </div>
+            </div>
+
+            {readyDocuments.length === 0 ? (
+              <div className="mx-auto flex w-full max-w-md flex-col items-center gap-3 rounded-2xl border border-dashed bg-muted/30 p-6 text-center">
+                <FileTextIcon className="size-5 text-muted-foreground" />
+                <div className="flex flex-col gap-1">
+                  <p className="text-sm font-medium">No indexed documents yet</p>
+                  <p className="text-xs text-muted-foreground">
+                    Upload a PDF, DOCX, CSV, or Markdown file to unlock grounded Q&amp;A.
                   </p>
-                  <div className="flex w-full flex-col gap-2">
-                    {suggestions.map((question) => (
-                      <Button
-                        key={question}
-                        variant="outline"
-                        size="sm"
-                        className="h-auto justify-start whitespace-normal"
-                        onClick={() => send(question)}
-                      >
-                        <SparklesIcon data-icon="inline-start" />
-                        {question}
-                      </Button>
-                    ))}
-                  </div>
-                </EmptyContent>
-              ) : null}
-            </Empty>
+                </div>
+                <Button size="sm" onClick={() => setActiveView("documents")}>
+                  <UploadIcon data-icon="inline-start" />
+                  Upload documents
+                </Button>
+              </div>
+            ) : suggestions.length > 0 ? (
+              <div className="mx-auto flex w-full max-w-2xl flex-col gap-2.5">
+                <p className="flex items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground">
+                  <SparklesIcon className="size-3.5 text-primary" />
+                  Suggested from your active library
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {suggestions.map((question) => (
+                    <button
+                      key={question}
+                      type="button"
+                      onClick={() => send(question)}
+                      className="group flex items-start justify-between gap-2 rounded-xl border bg-card p-3.5 text-left text-sm leading-snug transition-colors hover:border-primary/40 hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <span className="line-clamp-2 text-foreground/90">{question}</span>
+                      <ArrowUpRightIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-primary" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </div>
         </div>
       ) : (
         <MessageScrollerProvider autoScroll>
           <MessageScroller className="min-h-0 flex-1">
-            <MessageScrollerViewport className="p-4">
-              <MessageScrollerContent className="mx-auto w-full max-w-3xl">
+            <MessageScrollerViewport className="px-4 py-6 sm:px-6">
+              <MessageScrollerContent className={cn("mx-auto w-full", containerWidth)}>
                 <MessageScrollerItem messageId="scope-marker">
                   <Marker variant="separator">
                     <MarkerContent>
@@ -209,6 +276,7 @@ export function ChatView() {
                     </MarkerContent>
                   </Marker>
                 </MessageScrollerItem>
+
                 {messages.map((message) => (
                   <MessageScrollerItem
                     key={message.id}
@@ -218,9 +286,10 @@ export function ChatView() {
                     <ChatMessageItem message={message} onCite={openInspector} />
                   </MessageScrollerItem>
                 ))}
+
                 {streaming ? (
                   <>
-                    <MessageScrollerItem messageId="streaming-user">
+                    <MessageScrollerItem messageId="streaming-user" scrollAnchor>
                       <ChatMessageItem
                         onCite={openInspector}
                         message={{
@@ -230,13 +299,14 @@ export function ChatView() {
                           content: streaming.userText,
                           citations: null,
                           confidence: null,
-                          createdAt: new Date().toISOString(),
+                          createdAt: streaming.userCreatedAt,
                         }}
                       />
                     </MessageScrollerItem>
-                    <MessageScrollerItem messageId="streaming" scrollAnchor>
+                    <MessageScrollerItem messageId="streaming">
                       <ChatMessageItem
                         streaming
+                        streamPhase={streaming.status}
                         onCite={openInspector}
                         message={{
                           id: "streaming",
@@ -248,19 +318,6 @@ export function ChatView() {
                           createdAt: new Date().toISOString(),
                         }}
                       />
-                      {streaming.status === "retrieving" && streaming.text === "" ? null : (
-                        <Trace>
-                          <TraceLine status="running">
-                            <TraceIcon>
-                              <SparklesIcon />
-                            </TraceIcon>
-                            <TraceTitle>Streaming answer</TraceTitle>
-                            <TraceDescription>
-                              {streaming.citations.length} {streaming.citations.length === 1 ? "source" : "sources"}
-                            </TraceDescription>
-                          </TraceLine>
-                        </Trace>
-                      )}
                     </MessageScrollerItem>
                   </>
                 ) : null}
@@ -270,9 +327,8 @@ export function ChatView() {
           </MessageScroller>
         </MessageScrollerProvider>
       )}
-      <div className="shrink-0 border-t">
-        <ChatComposer streaming={streaming != null} onSend={send} onStop={handleStop} />
-      </div>
+
+      <ChatComposer streaming={streaming != null} onSend={send} onStop={handleStop} />
     </div>
   );
 }

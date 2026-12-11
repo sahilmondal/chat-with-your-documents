@@ -79,18 +79,18 @@ export function SourceInspector() {
   return (
     <Sheet open={open} onOpenChange={(next) => (!next ? closeInspector() : undefined)}>
       <SheetContent className="flex w-full flex-col gap-0 sm:max-w-lg">
-        <SheetHeader className="border-b">
+        <SheetHeader className="border-b px-5 py-4">
           <SheetTitle className="flex items-center gap-2 pr-8">
             <QuoteIcon className="size-4 shrink-0 text-primary" />
             Source [{citation?.index ?? "?"}]
           </SheetTitle>
-          <SheetDescription className="truncate">
+          <SheetDescription className="truncate font-mono text-xs">
             {doc?.title ?? detailQuery.data?.document.title ?? "Document excerpt"}
           </SheetDescription>
         </SheetHeader>
 
         {citation ? (
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
             <div className="flex flex-wrap items-center gap-1.5">
               {version ? <Badge variant="secondary">v{version.versionNumber}</Badge> : null}
               {citation.pageNumber != null ? <Badge variant="outline">Page {citation.pageNumber}</Badge> : null}
