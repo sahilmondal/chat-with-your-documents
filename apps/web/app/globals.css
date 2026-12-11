@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -121,4 +122,56 @@
   body {
     @apply bg-background text-foreground;
   }
+}
+
+@property --pb-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.prompt-bar-glow {
+  --pb-angle: 0deg;
+  --pb-accent: var(--primary);
+  background-color: var(--border);
+  background-image: conic-gradient(
+    from var(--pb-angle),
+    var(--border) 0deg,
+    var(--border) 285deg,
+    color-mix(in oklch, var(--pb-accent) 45%, var(--border)) 305deg,
+    var(--pb-accent) 325deg,
+    color-mix(in oklch, var(--pb-accent) 45%, var(--border)) 345deg,
+    var(--border) 360deg
+  );
+  animation: pb-rotate 7s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prompt-bar-glow {
+    animation: none;
+  }
+}
+
+@keyframes pb-rotate {
+  to {
+    --pb-angle: 360deg;
+  }
+}
+
+@keyframes pb-mic-pulse {
+  0% {
+    box-shadow: 0 0 0 0 oklch(from var(--destructive) l c h / 0.45);
+  }
+  100% {
+    box-shadow: 0 0 0 10px oklch(from var(--destructive) l c h / 0);
+  }
+}
+
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklch, var(--border) 85%, transparent) transparent;
+}
+
+@utility scrollbar-gutter-stable {
+  scrollbar-gutter: stable;
 }

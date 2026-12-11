@@ -1,9 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import type { ChatMessage, Citation } from "@repo/ui-clients";
-import { BookOpenIcon, SparklesIcon } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { BookOpenIcon, CheckIcon, CopyIcon, SearchIcon, SparklesIcon } from "lucide-react";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import { Button } from "@/components/ui/button";
 import {
   Message,
   MessageAvatar,
@@ -11,6 +12,7 @@ import {
   MessageFooter,
   MessageHeader,
 } from "@/components/ui/message";
+import { Orb, type OrbLook } from "@/components/ui/thinking-orbs";
 import {
   Trace,
   TraceCollapsible,
@@ -23,66 +25,26 @@ import {
 } from "@/components/ui/trace";
 import { Markdown } from "@/components/chat/markdown";
 import { ConfidenceBadge } from "@/components/documents/document-badges";
+import { useSmoothText } from "@/hooks/use-smooth-text";
 import { formatTime } from "@/lib/format";
 
-function CitationChip({ citation, onCite }: { citation: Citation; onCite: (citation: Citation) => void }) {
-  return (
-    <Badge
-      variant="secondary"
-      render={
-        <button
-          type="button"
-          onClick={() => onCite(citation)}
-          aria-label={`Open source ${citation.index}${citation.pageNumber ? `, page ${citation.pageNumber}` : ""}`}
-        />
-      }
-      className="cursor-pointer align-baseline"
-    >
-      [{citation.index}]
-    </Badge>
-  );
-}
-
-/** Renders assistant text with clickable inline `[n]` citation badges. */
-function CitedAnswer({
-  content,
-  citations,
-  onCite,
-}: {
-  content: string;
-  citations: Citation[];
-  onCite: (citation: Citation) => void;
-}) {
-  if (citations.length === 0) return <Markdown text={content} />;
-  const parts = content.split(/(\[\d+\])/g);
-  return (
-    <div className="min-w-0 text-sm leading-relaxed">
-      {parts.map((part, index) => {
-        const match = /^\[(\d+)\]$/.exec(part);
-        const citation = match ? citations.find((item) => item.index === Number(match[1])) : undefined;
-        if (match && citation) {
-          return (
-            <span key={`${part}-${index}`} className="mx-0.5 inline-flex align-baseline">
-              <CitationChip citation={citation} onCite={onCite} />
-            </span>
-          );
-        }
-        if (!part) return null;
-        return <Markdown key={`text-${index}`} text={part} inline className="inline" />;
-      })}
-    </div>
-  );
-}
+export type StreamPhase = "retrieving" | "streaming";
 
 export function ChatMessageItem({
   message,
   streaming = false,
+  streamPhase,
   onCite,
 }: {
   message: ChatMessage;
   streaming?: boolean;
+  streamPhase?: StreamPhase;
   onCite: (citation: Citation) => void;
 }) {
+  const [copied, setCopied] = useState(false);
+  const citations = message.citations ?? [];
+  const smoothText = useSmoothText(message.content, streaming && message.role === "assistant");
+
   if (message.role === "user") {
     return (
       <Message align="end">
@@ -96,38 +58,78 @@ export function ChatMessageItem({
     );
   }
 
-  const citations = message.citations ?? [];
+  const orbLook: OrbLook = streaming
+    ? streamPhase === "retrieving" && smoothText === ""
+      ? { state: "searching", variant: "lighthouse" }
+      : { state: "working", variant: "gyro" }
+    : message.confidence === "insufficient"
+      ? { state: "waiting" }
+      : { state: "base" };
+
+  function handleCopy() {
+    navigator.clipboard
+      .writeText(message.content)
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1800);
+      })
+      .catch(() => {});
+  }
+
+  const isRetrieving = streaming && streamPhase === "retrieving" && smoothText === "";
 
   return (
     <Message align="start">
-      <MessageAvatar>
-        <span className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
-          <SparklesIcon />
-        </span>
+      <MessageAvatar className="size-8 border bg-card text-primary shadow-xs">
+        <Orb {...orbLook} size={20} label="DocLens AI" />
       </MessageAvatar>
       <MessageContent>
         <MessageHeader>
           <span className="flex items-center gap-2">
-            DocLens
+            <span className="font-medium text-foreground">DocLens</span>
             <ConfidenceBadge confidence={message.confidence} />
           </span>
         </MessageHeader>
-        {streaming && message.content === "" ? (
+
+        {streaming ? (
           <Trace>
-            <TraceLine status="running">
+            <TraceLine status={isRetrieving ? "running" : undefined}>
               <TraceIcon>
-                <BookOpenIcon />
+                <SearchIcon />
               </TraceIcon>
-              <TraceTitle>Searching your documents</TraceTitle>
+              <TraceTitle>
+                {isRetrieving ? "Searching your documents" : "Retrieved grounded excerpts"}
+              </TraceTitle>
+              {citations.length > 0 ? (
+                <TraceDescription>
+                  {citations.length} {citations.length === 1 ? "source" : "sources"}
+                </TraceDescription>
+              ) : null}
             </TraceLine>
+            {!isRetrieving ? (
+              <TraceLine status="running">
+                <TraceIcon>
+                  <SparklesIcon />
+                </TraceIcon>
+                <TraceTitle>Streaming answer</TraceTitle>
+              </TraceLine>
+            ) : null}
           </Trace>
-        ) : (
+        ) : null}
+
+        {smoothText !== "" ? (
           <Bubble variant="ghost">
             <BubbleContent className="w-full">
-              <CitedAnswer content={message.content} citations={citations} onCite={onCite} />
+              <Markdown
+                text={smoothText}
+                citations={citations}
+                onCite={onCite}
+                streaming={streaming}
+              />
             </BubbleContent>
           </Bubble>
-        )}
+        ) : null}
+
         {!streaming && citations.length > 0 ? (
           <TraceCollapsible>
             <TraceCollapsibleTrigger>
@@ -136,7 +138,7 @@ export function ChatMessageItem({
                   <BookOpenIcon />
                 </TraceIcon>
                 <TraceTitle>
-                  Used {citations.length} {citations.length === 1 ? "source" : "sources"}
+                  Verified against {citations.length} {citations.length === 1 ? "source" : "sources"}
                 </TraceTitle>
                 <TraceDescription>
                   {citations.filter((citation) => citation.pageNumber != null).length} with pages
@@ -164,7 +166,21 @@ export function ChatMessageItem({
             </TraceCollapsibleContent>
           </TraceCollapsible>
         ) : null}
-        <MessageFooter>{formatTime(message.createdAt)}</MessageFooter>
+
+        <MessageFooter className="gap-2">
+          <span>{formatTime(message.createdAt)}</span>
+          {!streaming && message.content ? (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              onClick={handleCopy}
+              aria-label={copied ? "Copied answer" : "Copy answer"}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              {copied ? <CheckIcon /> : <CopyIcon />}
+            </Button>
+          ) : null}
+        </MessageFooter>
       </MessageContent>
     </Message>
   );
