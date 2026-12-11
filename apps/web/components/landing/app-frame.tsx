@@ -183,8 +183,8 @@ export function AppFrame() {
   const citation = sample.citations[citationIndex]
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
-      <div className="flex flex-col gap-3 border-b border-border bg-muted/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
+      <div className="flex flex-col gap-3 border-b border-border bg-muted/30 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <Tabs value={sampleId} onValueChange={(value) => { setSampleId(value); setCitationIndex(0) }}>
           <TabsList aria-label="Sample document queries">
             {SAMPLES.map((s) => (
@@ -194,13 +194,13 @@ export function AppFrame() {
             ))}
           </TabsList>
         </Tabs>
-        <Badge variant="outline" className="w-fit shrink-0">
-          <span aria-hidden className="size-1.5 rounded-full bg-primary" />
+        <Badge variant="outline" className="w-fit shrink-0 gap-1.5 font-normal">
+          <Orb state="base" size={14} className="text-primary" />
           Interactive preview
         </Badge>
       </div>
 
-      <div className="grid md:grid-cols-[1fr_300px]">
+      <div className="grid md:grid-cols-[1fr_320px]">
         <div className="flex min-w-0 flex-col gap-5 p-5 sm:p-6">
           <div className="flex flex-col gap-2">
             <p className="font-mono text-xs text-muted-foreground">{sample.docMeta}</p>
