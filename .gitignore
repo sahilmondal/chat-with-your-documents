@@ -27,6 +27,10 @@ out/
 build
 dist
 
+# Local file uploads (DocLens API)
+/uploads
+apps/api/uploads
+
 
 # Debug
 npm-debug.log*
