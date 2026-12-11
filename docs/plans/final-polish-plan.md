@@ -22,7 +22,7 @@
 ## 2. ViralLens Submission Deliverables
 
 1. **Root `README.md`** covering every required prompt item clearly:
-   - One-command local startup (`docker compose up` / `bun dev`) & deployment instructions (Dokploy Dockerfile for Express API, Vercel for Next.js Web, Supabase/Postgres pgvector).
+   - One-command local startup (`docker compose up` / `bun dev`) & deployment instructions (containerized Express API via `apps/api/Dockerfile`, Next.js web app, PostgreSQL + pgvector, and R2/S3 object storage or local disk fallback).
    - System architecture diagram & how RAG ingestion, table-aware PDF parsing, versioning, hybrid search, and streaming citations work.
    - Engineering decisions & trade-offs (e.g., `pgvector` + Postgres hybrid search vs. dedicated vector DB; coordinate-based `pdfjs-dist` table extraction vs. Vision/OCR pipeline; Orval OpenAPI codegen vs. tRPC; JWT Bearer + HttpOnly cookie auth).
    - What we explicitly chose NOT to build for v1 and why (e.g., OCR for scanned image-only PDFs, multi-user workspaces/sharing, background job queues like BullMQ, re-ranking cross-encoder).

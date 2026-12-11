@@ -24,7 +24,7 @@ Every design decision directly addresses the ViralLens brief's core user pain po
   - Summarization LLM: `gemini-2.5-flash-lite` or `gemini-2.5-flash` (env-configurable)
   - Embeddings: `gemini-embedding-001` with `outputDimensionality: 768` (env-configurable via `GEMINI_EMBEDDING_MODEL`)
 - **Document Parsing**: `pdfjs-dist` (layout/table-aware PDF parsing with page numbers), `mammoth` (DOCX text extraction), built-in CSV/MD/TXT parsers
-- **Authentication**: `better-auth` with `drizzleAdapter(db, { provider: "pg" })`, `emailAndPassword: { enabled: true }`, and `bearer()` plugin (`better-auth/plugins`) so both HttpOnly cookies and `Authorization: Bearer <token>` work seamlessly across local and Vercel-to-Dokploy deployments.
+- **Authentication**: `better-auth` with `drizzleAdapter(db, { provider: "pg" })`, `emailAndPassword: { enabled: true }`, and `bearer()` plugin (`better-auth/plugins`) so both HttpOnly cookies and `Authorization: Bearer <token>` work seamlessly across local and cross-origin deployments.
 - **OpenAPI & Codegen**: `zod` + `@asteasolutions/zod-to-openapi` -> `/openapi.json` (including Better Auth endpoints `/api/auth/sign-up/email`, `/api/auth/sign-in/email`, `/api/auth/sign-out`, `/api/auth/get-session`) -> `orval` generating `packages/ui-clients` (`@tanstack/react-query` hooks + TypeScript models)
 - **Testing**: `vitest` + `supertest` (unit tests for parser, chunker, RRF/gating, versioning, and integration tests for auth isolation & hard delete)
 
@@ -83,7 +83,7 @@ Clean provider modules (supporting `@repo/providers/ai` and `@repo/providers/sto
   - Better Auth handler mounted at `/api/auth` (`toNodeHandler(auth)` mounted before `express.json()`): `POST /api/auth/sign-up/email`, `POST /api/auth/sign-in/email`, `POST /api/auth/sign-out`, `GET /api/auth/get-session`
   - `documents.routes.ts` (`GET /api/documents`, `POST /api/documents`, `GET /api/documents/:id`, `POST /api/documents/:id/versions`, `GET /api/documents/:id/versions/:versionId/file`, `GET /api/documents/:id/chunks`, `DELETE /api/documents/:id`)
   - `chat.routes.ts` (`GET /api/chat/sessions`, `POST /api/chat/sessions`, `GET /api/chat/sessions/:id`, `PATCH /api/chat/sessions/:id`, `DELETE /api/chat/sessions/:id`, `POST /api/chat/sessions/:id/messages`)
-- `Dockerfile` & `.dockerignore`: Multi-stage production Dockerfile for Dokploy deployment
+- `Dockerfile` & `.dockerignore`: Multi-stage production Dockerfile for containerized self-hosting
 - Root `docker-compose.yml`: One-command local startup (`postgres` with `pgvector:pg16` + `api` + optional `web` or local dev instructions)
 
 ### `packages/ui-clients` (`@repo/ui-clients`)
