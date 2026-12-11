@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "../src/db/index.js";
 import { REFUSAL_TEXT } from "../src/services/chat.service.js";
-import { authHeader, closeTestDb, getTestDb, signUp, testContext, truncateAll, type TestContext } from "./helpers.js";
+import { authHeader, closeTestDb, fakeAi, getTestDb, signUp, testContext, truncateAll, type TestContext } from "./helpers.js";
 
 interface SseEvent {
   type: string;
@@ -91,6 +91,40 @@ describe("grounded chat streaming (SSE)", () => {
     expect(events[1]!.text).toBe(REFUSAL_TEXT);
     const done = events[2]!.message as { content: string; confidence: string };
     expect(done.content).toBe(REFUSAL_TEXT);
+    expect(done.confidence).toBe("insufficient");
+  });
+
+  it("clears citations and sets insufficient confidence when the model refuses despite retrieved chunks", async () => {
+    const appWithRefusalAi = await testContext(
+      fakeAi({
+        streamGroundedAnswer: async function* () {
+          yield REFUSAL_TEXT;
+        },
+      }),
+    );
+    const { token } = await signUp(appWithRefusalAi.agent);
+    await appWithRefusalAi.agent
+      .post("/api/documents")
+      .set(authHeader(token))
+      .field("title", "Facts")
+      .attach("file", Buffer.from("The Eiffel Tower is 330 metres tall."), {
+        filename: "facts.txt",
+        contentType: "text/plain",
+      });
+    const created = await appWithRefusalAi.agent.post("/api/chat/sessions").set(authHeader(token)).send({});
+    const res = await appWithRefusalAi.agent
+      .post(`/api/chat/sessions/${created.body.id}/messages`)
+      .set(authHeader(token))
+      .send({ content: "The Eiffel Tower is 330 metres tall?" });
+    expect(res.status).toBe(200);
+    const events = parseSse(res);
+    const done = events.find((e) => e.type === "done")!.message as {
+      content: string;
+      citations: unknown[];
+      confidence: string;
+    };
+    expect(done.content).toBe(REFUSAL_TEXT);
+    expect(done.citations).toEqual([]);
     expect(done.confidence).toBe("insufficient");
   });
 

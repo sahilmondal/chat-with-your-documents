@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
-import { getEnv } from "../config/env.js";
+import { getDbEnv } from "../config/env.js";
 import { shouldUsePreparedStatements } from "./index.js";
 import * as schema from "./schema.js";
 
@@ -33,7 +33,7 @@ async function ensureExtensions(client: postgres.Sql): Promise<void> {
  * direct/session connections so concurrent replicas never race startup DDL.
  */
 export async function runMigrations(): Promise<void> {
-  const env = getEnv();
+  const env = getDbEnv();
   const prepare = shouldUsePreparedStatements(env.DATABASE_URL, env.DB_PREPARE);
   const client = postgres(env.DATABASE_URL, { max: 1, prepare });
   const db = drizzle(client, { schema });

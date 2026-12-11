@@ -1,7 +1,7 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { getEnv } from "../config/env.js";
+import { getDbEnv } from "../config/env.js";
 import { runMigrations } from "./migrate.js";
 import * as schema from "./schema.js";
 
@@ -29,7 +29,7 @@ export function shouldUsePreparedStatements(databaseUrl: string, override?: bool
 /** Lazily creates the postgres.js client + drizzle wrapper (safe to import offline). */
 export function getDb(): { db: Db; sql: postgres.Sql } {
   if (!db || !sql) {
-    const env = getEnv();
+    const env = getDbEnv();
     const prepare = shouldUsePreparedStatements(env.DATABASE_URL, env.DB_PREPARE);
     // Single-connection pool isn't used; drizzle migrator + advisory lock reuse this pool cleanly.
     sql = postgres(env.DATABASE_URL, { max: 10, prepare });
@@ -40,7 +40,7 @@ export function getDb(): { db: Db; sql: postgres.Sql } {
 
 /** Ensures extensions and runs pending Drizzle SQL migrations on backend startup. */
 export async function ensureDbReady(): Promise<void> {
-  if (!getEnv().AUTO_MIGRATE) return;
+  if (!getDbEnv().AUTO_MIGRATE) return;
   await runMigrations();
 }
 

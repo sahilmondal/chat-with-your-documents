@@ -220,11 +220,17 @@ export async function* sendMessageStream(
   }
   if (!full.trim()) full = "I couldn't generate a response. Please try again.";
 
-  // Keep only citations the answer actually references (when it references any valid ones).
+  // If the model explicitly refused, clear unused citations and downgrade confidence.
+  const isRefusal = full.trim().startsWith(REFUSAL_TEXT);
   const referenced = new Set(
     [...full.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])).filter((n) => n >= 1 && n <= citations.length),
   );
-  const verified = referenced.size > 0 ? citations.filter((c) => referenced.has(c.index)) : citations;
+  const verified = isRefusal
+    ? []
+    : referenced.size > 0
+      ? citations.filter((c) => referenced.has(c.index))
+      : citations;
+  const finalConfidence = isRefusal ? "insufficient" : confidence;
 
   const [msg] = await deps.db
     .insert(chatMessages)
@@ -234,7 +240,7 @@ export async function* sendMessageStream(
       role: "assistant",
       content: full,
       citations: verified,
-      confidence,
+      confidence: finalConfidence,
     })
     .returning();
   yield { type: "done", message: toMessage(msg!) };
