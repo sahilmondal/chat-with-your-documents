@@ -39,7 +39,17 @@ Start the bundled Postgres + Redis containers:
 docker compose up postgres redis -d
 ```
 
-On API startup, `apps/api/src/db/bootstrap.ts` runs idempotent DDL to enable `vector` (if not already enabled), create all Better Auth & application tables, and build the HNSW vector index + GIN full-text index.
+On API startup, `apps/api/src/db/migrate.ts` automatically ensures `vector` + `pgcrypto` extensions exist and applies pending Drizzle SQL migrations in `apps/api/drizzle/` (when `AUTO_MIGRATE=true`, the default).
+
+### Database & Drizzle Scripts (Root)
+
+| Script | Purpose |
+|---|---|
+| `bun run db:generate` | Generate versioned SQL migration files in `apps/api/drizzle/` after editing `apps/api/src/db/schema.ts`. |
+| `bun run db:migrate` | Apply pending SQL migrations manually (also runs automatically on API/worker boot). |
+| `bun run db:push` | Push schema directly to Postgres without creating migration files (rapid local prototyping only). |
+| `bun run db:check` | Verify `apps/api/drizzle/` migration snapshots match `schema.ts`. |
+| `bun run db:studio` | Open Drizzle Studio in your browser to inspect tables and rows. |
 
 ---
 

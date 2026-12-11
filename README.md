@@ -104,6 +104,13 @@ docs/plans/             Backend, frontend, and polish plans
 
 ---
 
+### Database Migrations (Drizzle ORM)
+
+- Production migrations live in `apps/api/drizzle/` and are applied automatically on API/worker startup (`AUTO_MIGRATE=true`, protected by a PostgreSQL advisory lock via `apps/api/src/db/migrate.ts`).
+- Root scripts: `bun run db:generate`, `bun run db:migrate`, `bun run db:push`, `bun run db:check`, and `bun run db:studio` (see `//db-scripts-usage` in `package.json` and [LOCAL_DEVELOPMENT.md](./LOCAL_DEVELOPMENT.md)).
+
+---
+
 ## Verification
 
 - `bun run test` — Vitest unit & integration suite (`apps/api/tests/*`), including PGlite + `pgvector` tests for Better Auth guards, tenant isolation, atomic versioning, hard delete, hybrid retrieval gating, SSE streaming, R2/S3 + local storage fallback, Supabase pooler config, async BullMQ job flow, parser, and chunker.

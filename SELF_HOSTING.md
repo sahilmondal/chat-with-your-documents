@@ -21,14 +21,14 @@ DocLens is designed so every layer — **database**, **object storage**, **Redis
 ### Option A: Standard Self-Hosted PostgreSQL + `pgvector`
 1. Run PostgreSQL 16+ with the `pgvector` extension installed (for example `pgvector/pgvector:pg16`).
 2. Set `DATABASE_URL=postgres://<user>:<password>@<host>:5432/<db>`.
-3. On boot, `apps/api` automatically creates `vector` + `pgcrypto`, Better Auth tables, application tables, and the HNSW + GIN indexes.
+3. On boot (`AUTO_MIGRATE=true` by default), `apps/api/src/db/migrate.ts` automatically ensures `vector` + `pgcrypto` extensions exist and applies pending Drizzle SQL migrations from `apps/api/drizzle/` under a PostgreSQL advisory lock (`pg_advisory_lock`) so concurrent API/worker replicas never race. If you prefer running migrations as a separate deploy step, set `AUTO_MIGRATE=false` and run `bun run db:migrate` (or `node apps/api/dist/db/migrate.js`).
 
 ### Option B: Supabase PostgreSQL
 1. In **Supabase Dashboard → Database → Extensions**, ensure **`vector`** (`pgvector`) is enabled.
 2. Copy either connection string into `DATABASE_URL`:
-   - **Session Pooler (`:5432`) or Direct connection**: works out of the box with prepared statements enabled.
+   - **Session Pooler (`:5432`) or Direct connection**: works out of the box with prepared statements and advisory-locked auto-migrations enabled.
    - **Transaction Pooler (`:6543` / Supavisor)**: automatically supported — `apps/api/src/db/index.ts` detects port `6543` (and `pooler.supabase.com` non-5432 URLs) and disables prepared statements (`prepare: false`). You can also force this explicitly via `DB_PREPARE=false`.
-3. If your Supabase DB role lacks `CREATE EXTENSION` privileges, `ensureDbReady()` verifies `vector` is already present in `pg_extension` and continues cleanly without failing.
+3. If your Supabase DB role lacks `CREATE EXTENSION` privileges, `runMigrations()` verifies `vector` is already present in `pg_extension` and continues cleanly without failing.
 
 ---
 
