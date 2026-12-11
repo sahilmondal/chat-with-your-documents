@@ -63,7 +63,11 @@ export function WorkspaceSidebar() {
   const documentsQuery = useGetApiDocuments({
     query: {
       refetchInterval: (query) =>
-        query.state.data?.some((doc) => doc.activeVersion?.status === "processing") ? 3000 : false,
+        query.state.data?.some(
+          (doc) => doc.latestVersion?.status === "processing" || doc.activeVersion?.status === "processing",
+        )
+          ? 3000
+          : false,
     },
   });
   const createSession = usePostApiChatSessions();
@@ -228,8 +232,10 @@ export function WorkspaceSidebar() {
                       <span className="truncate">{doc.title}</span>
                     </SidebarMenuButton>
                     <span className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-1">
-                      <VersionBadge version={doc.activeVersion?.versionNumber} />
-                      {doc.activeVersion ? <StatusBadge status={doc.activeVersion.status} /> : null}
+                      <VersionBadge version={(doc.latestVersion ?? doc.activeVersion)?.versionNumber} />
+                      {(doc.latestVersion ?? doc.activeVersion) ? (
+                        <StatusBadge status={(doc.latestVersion ?? doc.activeVersion)!.status} />
+                      ) : null}
                     </span>
                   </SidebarMenuItem>
                 ))}

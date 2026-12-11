@@ -66,7 +66,11 @@ export function DocumentsView() {
   const documentsQuery = useGetApiDocuments({
     query: {
       refetchInterval: (query) =>
-        query.state.data?.some((doc) => doc.activeVersion?.status === "processing") ? 3000 : false,
+        query.state.data?.some(
+          (doc) => doc.latestVersion?.status === "processing" || doc.activeVersion?.status === "processing",
+        )
+          ? 3000
+          : false,
     },
   });
   const uploadDoc = usePostApiDocuments();
@@ -99,9 +103,13 @@ export function DocumentsView() {
           replaceExisting: replaceExisting ? "true" : "false",
         },
       });
+      const latest = detail.versions[detail.versions.length - 1] ?? detail.activeVersion;
+      const queued = latest?.status === "processing";
       toast.add({
-        title: "Document indexed",
-        description: `${detail.document.title} (v${detail.activeVersion?.versionNumber ?? 1}) is ready.`,
+        title: queued ? "Queued for indexing" : "Document indexed",
+        description: queued
+          ? `${detail.document.title} (v${latest?.versionNumber ?? 1}) is processing in the background.`
+          : `${detail.document.title} (v${detail.activeVersion?.versionNumber ?? 1}) is ready.`,
         type: "success",
       });
       setSelectedFile(null);
@@ -121,9 +129,13 @@ export function DocumentsView() {
     if (!file || !targetId) return;
     try {
       const detail = await uploadVersion.mutateAsync({ id: targetId, data: { file } });
+      const latest = detail.versions[detail.versions.length - 1] ?? detail.activeVersion;
+      const queued = latest?.status === "processing";
       toast.add({
-        title: "New version activated",
-        description: `${detail.document.title} is now at v${detail.activeVersion?.versionNumber ?? "?"}. Prior versions are excluded from search.`,
+        title: queued ? "New version queued" : "New version activated",
+        description: queued
+          ? `${detail.document.title} v${latest?.versionNumber ?? "?"} is indexing; the active version stays live until ready.`
+          : `${detail.document.title} is now at v${detail.activeVersion?.versionNumber ?? "?"}. Prior versions are excluded from search.`,
         type: "success",
       });
       await queryClient.invalidateQueries({ queryKey: getGetApiDocumentsQueryKey() });
@@ -283,6 +295,10 @@ export function DocumentsView() {
           <div className="flex flex-col gap-4">
             {documents.map((doc) => {
               const active = doc.activeVersion;
+              const latest = doc.latestVersion ?? active;
+              const pendingNewVersion =
+                latest && active && latest.id !== active.id ? latest : null;
+              const display = active ?? latest;
               const isUploadingVersion = uploadVersion.isPending && versionTargetId === doc.id;
               return (
                 <Card key={doc.id}>
@@ -291,12 +307,17 @@ export function DocumentsView() {
                       <div className="flex min-w-0 flex-col gap-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <CardTitle className="truncate">{doc.title}</CardTitle>
-                          <VersionBadge version={active?.versionNumber} />
-                          {active ? <StatusBadge status={active.status} /> : null}
+                          <VersionBadge version={display?.versionNumber} />
+                          {display ? <StatusBadge status={display.status} /> : null}
+                          {pendingNewVersion ? (
+                            <Badge variant="outline">
+                              v{pendingNewVersion.versionNumber}: {pendingNewVersion.status}
+                            </Badge>
+                          ) : null}
                         </div>
                         <CardDescription>
-                          {active
-                            ? `${active.fileName} · ${formatBytes(active.fileSize)} · ${active.pageCount} ${active.pageCount === 1 ? "page" : "pages"} · ${doc.versionCount} ${doc.versionCount === 1 ? "version" : "versions"} · Updated ${formatDate(doc.updatedAt)}`
+                          {display
+                            ? `${display.fileName} · ${formatBytes(display.fileSize)} · ${display.pageCount} ${display.pageCount === 1 ? "page" : "pages"} · ${doc.versionCount} ${doc.versionCount === 1 ? "version" : "versions"} · Updated ${formatDate(doc.updatedAt)}`
                             : `Updated ${formatDate(doc.updatedAt)}`}
                         </CardDescription>
                       </div>
