@@ -1,7 +1,15 @@
+import type { Metadata } from "next"
 import { Geist, Geist_Mono } from "next/font/google"
 
 import "./globals.css"
+import { Providers } from "@/components/providers"
 import { ThemeProvider } from "@/components/theme-provider"
+
+export const metadata: Metadata = {
+  title: "DocLens — Chat With Your Documents",
+  description:
+    "Upload PDFs, DOCX, CSV, and Markdown files, then ask questions and verify every answer with cited sources.",
+}
 
 const fontSans = Geist({
   subsets: ["latin"],
@@ -25,7 +33,9 @@ export default function RootLayout({
       className={`${fontSans.variable} ${fontMono.variable} font-sans antialiased`}
     >
       <body>
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          <Providers>{children}</Providers>
+        </ThemeProvider>
       </body>
     </html>
   )
