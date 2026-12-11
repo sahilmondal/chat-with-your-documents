@@ -4,6 +4,8 @@ import { createStorageProvider, type StorageProvider } from "@repo/providers/sto
 import { getAuth, type Auth } from "../auth/index.js";
 import { getEnv } from "../config/env.js";
 import { getDb, type Db } from "../db/index.js";
+import { getBullMqIngestionQueue } from "../queue/ingestion.queue.js";
+import type { IngestionQueue } from "../services/ingestion.service.js";
 
 /** Builds the primary S3/R2 storage provider when configured, falling back to local disk. */
 export function createConfiguredStorage(): StorageProvider {
@@ -42,4 +44,11 @@ export function reqAi(req: Request): AiProvider {
 
 export function reqStorage(req: Request): StorageProvider {
   return (req.app.get("storage") as StorageProvider | undefined) ?? createConfiguredStorage();
+}
+
+export function reqQueue(req: Request): IngestionQueue | null {
+  const injected = req.app.get("queue") as IngestionQueue | null | undefined;
+  if (injected !== undefined) return injected;
+  const redisUrl = getEnv().REDIS_URL;
+  return redisUrl ? getBullMqIngestionQueue(redisUrl) : null;
 }

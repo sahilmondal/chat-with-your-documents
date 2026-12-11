@@ -58,6 +58,7 @@ export async function listDocuments(db: Db, userId: string): Promise<DocumentLis
   return docs.map((d: DocumentRow) => {
     const list = byDoc.get(d.id) ?? [];
     const active = list.find((v) => v.isActive) ?? null;
+    const latest = list[list.length - 1] ?? null;
     return {
       id: d.id,
       title: d.title,
@@ -65,6 +66,7 @@ export async function listDocuments(db: Db, userId: string): Promise<DocumentLis
       updatedAt: toISO(d.updatedAt),
       versionCount: list.length,
       activeVersion: active ? toVersion(active) : null,
+      latestVersion: latest ? toVersion(latest) : null,
     };
   });
 }

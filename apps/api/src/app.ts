@@ -15,10 +15,13 @@ import { chatRouter } from "./routes/chat.routes.js";
 import { documentsRouter } from "./routes/documents.routes.js";
 import { healthRouter } from "./routes/health.routes.js";
 
+import type { IngestionQueue } from "./services/ingestion.service.js";
+
 export interface AppDeps {
   db?: Db;
   ai?: AiProvider;
   storage?: StorageProvider;
+  queue?: IngestionQueue | null;
 }
 
 export function createApp(deps: AppDeps = {}): Express {
@@ -28,6 +31,7 @@ export function createApp(deps: AppDeps = {}): Express {
   if (deps.db) app.set("db", deps.db);
   if (deps.ai) app.set("ai", deps.ai);
   if (deps.storage) app.set("storage", deps.storage);
+  if (deps.queue !== undefined) app.set("queue", deps.queue);
 
   app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
   app.use(
