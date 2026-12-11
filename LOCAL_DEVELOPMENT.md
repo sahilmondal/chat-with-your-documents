@@ -1,6 +1,6 @@
 # Local Development Guide
 
-This guide walks through running **DocLens** (`apps/api` + `apps/web` + PostgreSQL with `pgvector`) locally for development and testing.
+This guide walks through running **DocLens** (`apps/api` + `apps/web` + PostgreSQL with `pgvector` + Redis BullMQ queue) locally.
 
 ---
 
@@ -8,9 +8,10 @@ This guide walks through running **DocLens** (`apps/api` + `apps/web` + PostgreS
 
 - **Bun** `>= 1.4.5`
 - **Node.js** `>= 24`
-- **PostgreSQL 16+ with `pgvector`** — easiest via Docker (`docker compose up postgres -d`), or any local/hosted Postgres database with the `vector` extension available (e.g. Supabase).
+- **PostgreSQL 16+ with `pgvector`** — via Docker (`docker compose up postgres -d`), a local Postgres installation, or a Supabase project.
+- **Redis** (recommended) — via Docker (`docker compose up redis -d`) or any Redis-compatible URL for BullMQ background ingestion. Leave `REDIS_URL` blank to fall back to inline processing without Redis.
 - **Google AI Studio API Key** (free tier works): [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
-- **Optional — Cloudflare R2 (or S3-compatible bucket)**: If omitted, DocLens automatically falls back to storing uploaded files on local disk at `UPLOAD_DIR=./uploads`.
+- **Optional — Cloudflare R2 / S3 / Supabase Storage**: Leave S3 variables blank to automatically fall back to local disk at `UPLOAD_DIR=./uploads`.
 
 ---
 
@@ -22,7 +23,7 @@ cd chat-with-your-documents
 bun install
 ```
 
-Build the shared workspace packages (`@repo/common`, `@repo/providers`, `@repo/ui-clients`) once so TypeScript references resolve immediately:
+Build the shared workspace packages (`@repo/common`, `@repo/providers`, `@repo/ui-clients`):
 
 ```sh
 bun run build --filter=@repo/common --filter=@repo/providers --filter=@repo/ui-clients
@@ -30,15 +31,15 @@ bun run build --filter=@repo/common --filter=@repo/providers --filter=@repo/ui-c
 
 ---
 
-## 3. Start PostgreSQL + `pgvector`
+## 3. Start PostgreSQL (`pgvector`) & Redis
 
-Start the bundled Postgres container (configured with `pgvector/pgvector:pg16`):
+Start the bundled Postgres + Redis containers:
 
 ```sh
-docker compose up postgres -d
+docker compose up postgres redis -d
 ```
 
-Wait until Postgres is healthy (`docker compose ps`). On API startup, `apps/api/src/db/bootstrap.ts` runs idempotent DDL to enable `vector`, create all Better Auth & application tables, and build the HNSW vector index + GIN full-text index.
+On API startup, `apps/api/src/db/bootstrap.ts` runs idempotent DDL to enable `vector` (if not already enabled), create all Better Auth & application tables, and build the HNSW vector index + GIN full-text index.
 
 ---
 
@@ -48,30 +49,25 @@ Wait until Postgres is healthy (`docker compose ps`). On API startup, `apps/api/
 ```sh
 cp apps/api/.env.example apps/api/.env
 ```
-Set at minimum:
-- `DATABASE_URL=postgres://doclens:doclens@localhost:5432/doclens`
-- `BETTER_AUTH_SECRET=<random string >= 32 chars>` (e.g. `openssl rand -base64 48`)
-- `GOOGLE_GENERATIVE_AI_API_KEY=<your-gemini-api-key>`
+Required minimum:
+- `DATABASE_URL` — e.g. `postgres://doclens:doclens@localhost:5432/doclens` (or a Supabase Postgres URI)
+- `BETTER_AUTH_SECRET` — random string >= 32 chars (e.g. `openssl rand -base64 48`)
+- `GOOGLE_GENERATIVE_AI_API_KEY` — your Gemini AI Studio API key
 
-#### Choosing Object Storage (Cloudflare R2 / S3 vs Local Disk)
-By default `STORAGE_PROVIDER=auto`:
-- **Option 1: Cloudflare R2 (primary when configured)**
-  ```env
-  STORAGE_PROVIDER=auto
-  S3_BUCKET=your-r2-bucket-name
-  S3_ENDPOINT=https://<cloudflare-account-id>.r2.cloudflarestorage.com
-  S3_REGION=auto
-  S3_ACCESS_KEY_ID=<r2-access-key-id>
-  S3_SECRET_ACCESS_KEY=<r2-secret-access-key>
-  ```
-- **Option 2: Local disk fallback**
-  Leave `S3_BUCKET`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY` blank (or set `STORAGE_PROVIDER=local`). Files are stored safely under `UPLOAD_DIR=./uploads`.
+Optional / configurable:
+- **Background Queue (`REDIS_URL`)**:
+  - With Redis running (`REDIS_URL=redis://localhost:6379`), uploads return immediately (`status: "processing"`) and are indexed in the background by BullMQ. By default `RUN_WORKER=true` runs the worker inside the API dev process; set `RUN_WORKER=false` and run `bun run --filter api worker` in a second terminal to test separate API + worker processes.
+  - Omit `REDIS_URL` to process uploads inline without Redis.
+- **Object Storage (`STORAGE_PROVIDER=auto`)**:
+  - **Cloudflare R2**: set `S3_BUCKET`, `S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com`, `S3_REGION=auto`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`.
+  - **Supabase Storage (S3)**: set `S3_ENDPOINT=https://<project-ref>.supabase.co/storage/v1/s3`, `S3_REGION=<region>`, `S3_FORCE_PATH_STYLE=true`, plus S3 access keys.
+  - **Local disk fallback**: leave `S3_BUCKET` and keys blank (`UPLOAD_DIR=./uploads`).
 
 ### Frontend (`apps/web/.env.local`)
 ```sh
 cp apps/web/.env.example apps/web/.env.local
 ```
-- Keep `NEXT_PUBLIC_API_URL=http://localhost:3001` (or omit it to use Next.js's built-in `/api/*` dev proxy rewrite in `apps/web/next.config.ts`).
+Keep `NEXT_PUBLIC_API_URL=http://localhost:3001` (or omit it to use Next.js's built-in `/api/*` dev proxy rewrite in `apps/web/next.config.ts`).
 
 ---
 
@@ -83,9 +79,10 @@ Start both the Express API (`localhost:3001`) and Next.js frontend (`localhost:3
 bun run dev
 ```
 
-Or run them individually:
+Or run services individually:
 ```sh
 bun run --filter api dev
+bun run --filter api worker   # only needed if RUN_WORKER=false
 bun run --filter web dev
 ```
 

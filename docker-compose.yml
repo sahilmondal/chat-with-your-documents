@@ -1,4 +1,4 @@
-# One-command local stack: Postgres (pgvector) + DocLens API.
+# One-command local stack: Postgres (pgvector) + Redis (BullMQ) + DocLens API.
 # Usage:
 #   1. cp .env.example .env   (set BETTER_AUTH_SECRET, GOOGLE_GENERATIVE_AI_API_KEY, and optional R2/S3 vars)
 #   2. docker compose up --build
@@ -20,6 +20,18 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   api:
     build:
       context: .
@@ -27,8 +39,12 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       DATABASE_URL: postgres://doclens:doclens@postgres:5432/doclens
+      REDIS_URL: redis://redis:6379
+      RUN_WORKER: ${RUN_WORKER:-true}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET (32+ chars) in .env}
       BETTER_AUTH_URL: http://localhost:3001
       GOOGLE_GENERATIVE_AI_API_KEY: ${GOOGLE_GENERATIVE_AI_API_KEY:-}
@@ -53,4 +69,5 @@ services:
 
 volumes:
   pgdata:
+  redisdata:
   uploads:

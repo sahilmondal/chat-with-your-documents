@@ -1,6 +1,6 @@
 # DocLens — Chat With Your Documents
 
-DocLens is a full-stack TypeScript RAG application built from scratch with **Next.js**, **Express**, **Drizzle ORM**, **PostgreSQL + pgvector**, **Better Auth**, **Orval**, and **Google Gemini** (`@ai-sdk/google`).
+DocLens is a full-stack TypeScript RAG application built from scratch with **Next.js**, **Express**, **Drizzle ORM**, **PostgreSQL + pgvector**, **Redis + BullMQ**, **Better Auth**, **Orval**, and **Google Gemini** (`@ai-sdk/google`).
 
 Users can sign up, upload private documents (table-heavy PDFs, DOCX, CSV, Markdown, and plain text), inspect auto-generated document summaries and topics, upload new document versions that atomically supersede older ones, chat across all or selected active documents, verify every claim against clickable inline `[n]` source citations, and permanently hard-delete documents, embeddings, and stored files.
 
@@ -10,7 +10,7 @@ Users can sign up, upload private documents (table-heavy PDFs, DOCX, CSV, Markdo
 
 ```text
 apps/
-  api/                  Express + Drizzle + Better Auth + pgvector RAG backend (Dockerfile included)
+  api/                  Express + Drizzle + Better Auth + pgvector + BullMQ RAG backend (Dockerfile)
   web/                  Next.js 16 + Tailwind v4 + shadcn (Base UI) + Zustand frontend
 packages/
   common/               @repo/common — shared Zod + OpenAPI schemas, AppError classes, constants
@@ -26,16 +26,16 @@ docs/plans/             Backend, frontend, and polish plans
 ## Quick Start & Guides
 
 - **Local Development**: See [LOCAL_DEVELOPMENT.md](./LOCAL_DEVELOPMENT.md)
-- **Self-Hosting (Docker, Cloudflare R2 / S3, Reverse Proxy, Next.js)**: See [SELF_HOSTING.md](./SELF_HOSTING.md)
+- **Self-Hosting (Supabase / Self-Hosted Postgres, Cloudflare R2 / Supabase Storage / S3, Redis BullMQ, Docker, Next.js)**: See [SELF_HOSTING.md](./SELF_HOSTING.md)
 
 ### One-Command Backend Stack + Local Web Dev
-1. Copy the environment templates and fill in `GOOGLE_GENERATIVE_AI_API_KEY`, a 32+ character `BETTER_AUTH_SECRET`, and optional Cloudflare R2 / S3 credentials (leave S3 vars blank to fall back to local disk storage):
+1. Copy the environment templates and fill in `GOOGLE_GENERATIVE_AI_API_KEY`, a 32+ character `BETTER_AUTH_SECRET`, and optional Cloudflare R2 / S3 / Supabase Storage credentials (leave S3 vars blank to fall back to local disk storage):
    ```sh
    cp .env.example .env
    cp apps/api/.env.example apps/api/.env
    cp apps/web/.env.example apps/web/.env.local
    ```
-2. Start PostgreSQL (`pgvector/pgvector:pg16`) and the Express API via Docker Compose:
+2. Start PostgreSQL (`pgvector/pgvector:pg16`), Redis (`redis:7-alpine`), and the Express API via Docker Compose:
    ```sh
    docker compose up --build -d
    ```
@@ -57,10 +57,11 @@ docs/plans/             Backend, frontend, and polish plans
 2. **Table-Preserving Chunking (`apps/api/src/services/chunker.service.ts`)**:
    - Packs prose within ~700 tokens (~100 token overlap) without crossing page boundaries so citations point to a single exact page.
    - Keeps Markdown tables whole whenever possible; oversized tables are split row-wise while repeating the header + separator row on every chunk.
-3. **Ingestion, Storage & Atomic Document Versioning (`apps/api/src/services/ingestion.service.ts`)**:
-   - Stores original files in **Cloudflare R2 / any S3-compatible object store** when configured (`S3StorageProvider`), or falls back automatically to a local disk volume (`LocalStorageProvider`).
+3. **Async Ingestion Queue, Object Storage & Atomic Document Versioning**:
+   - Stores original files in **Cloudflare R2 / Supabase Storage (S3) / any S3-compatible bucket** when configured (`S3StorageProvider`), or falls back automatically to a local disk volume (`LocalStorageProvider`).
+   - When `REDIS_URL` is configured, uploads are stored immediately (`status: "processing"`) and queued onto **BullMQ** (`apps/api/src/queue/ingestion.queue.ts`) with exponential retry backoff — runnable either in-process (`RUN_WORKER=true`) or as dedicated worker containers (`node apps/api/dist/worker.js`). When `REDIS_URL` is omitted, ingestion runs inline.
    - Generates 768-dimensional embeddings (`gemini-embedding-001` with `RETRIEVAL_DOCUMENT` task type and exponential backoff on 429s) and a single-call document brief (`summary`, `keyTopics`, `suggestedQuestions`) before activating a version.
-   - Uploading a new version (`POST /api/documents/:id/versions` or `replaceExisting`) ingests as `isActive = false`, then inside a single PostgreSQL transaction inserts chunks, marks prior versions `isActive = false`, and activates the new version. If anything fails mid-upload, the previous active version remains untouched.
+   - Uploading a new version (`POST /api/documents/:id/versions` or `replaceExisting`) ingests as `isActive = false`, then inside a single PostgreSQL transaction inserts chunks, marks prior versions `isActive = false`, and activates the new version. If anything fails mid-upload, the previous active version stays live.
 4. **Strict Multi-Tenant Privacy & Hard Deletion**:
    - Every app table carries `user_id` referencing Better Auth's `user.id` (`ON DELETE CASCADE`).
    - Retrieval queries strictly filter `dc.user_id = $userId AND dv.is_active = true AND dv.status = 'ready'`.
@@ -77,8 +78,9 @@ docs/plans/             Backend, frontend, and polish plans
 
 | Decision | Choice | Why & Trade-Off |
 |---|---|---|
-| Vector storage | PostgreSQL + `pgvector` inside Drizzle | Zero extra database cost/service; transactional hard deletes (`ON DELETE CASCADE`); atomic SQL join on `is_active = true` + `user_id` prevents version/tenant drift. Trade-off: single-node Postgres scaling ceiling vs. managed vector DBs at 100M+ vectors. |
-| Object storage | Cloudflare R2 / S3-compatible primary with local disk fallback | Stateless container deployments work out of the box with R2/S3, while local dev and single-volume setups need zero cloud accounts (`STORAGE_PROVIDER=auto`). |
+| Vector storage | PostgreSQL + `pgvector` inside Drizzle | Works identically on self-hosted Postgres and Supabase (including Transaction Pooler `:6543`); transactional hard deletes (`ON DELETE CASCADE`); atomic SQL join on `is_active = true` + `user_id` prevents version/tenant drift. Trade-off: single-node Postgres scaling ceiling vs. managed vector DBs at 100M+ vectors. |
+| Object storage | Cloudflare R2 / S3 / Supabase Storage primary with local disk fallback | Stateless API & separate worker containers work out of the box with R2/S3, while local dev needs zero cloud accounts (`STORAGE_PROVIDER=auto`). |
+| Background jobs | Redis + BullMQ (`doclens-ingestion`) with inline fallback | Keeps HTTP uploads fast across separate DB/API/worker hosts and retries transient Gemini 429s, while still allowing zero-Redis local setups and hermetic tests. |
 | PDF table extraction | `pdfjs-dist` coordinate clustering to Markdown | Fast, free, deterministic, and runs inside Node without Python/OCR sidecars. Trade-off: cannot extract text from image-only scanned PDFs without OCR. |
 | API contract | Zod -> OpenAPI 3.0 -> Orval React Query hooks | Single source of truth for validation, docs (`/openapi.json`), and frontend hooks (`@repo/ui-clients`). Trade-off: SSE streaming requires a companion typed stream helper (`streamChatMessage`) alongside Orval's REST hooks. |
 | Auth | Better Auth (`emailAndPassword` + `bearer` plugin) | Supports HttpOnly cookies locally and `set-auth-token` / `Authorization: Bearer` across separate frontend/API origins so third-party cookie restrictions never break login. |
@@ -88,7 +90,6 @@ docs/plans/             Backend, frontend, and polish plans
 ## What We Chose Not to Build (and Why)
 
 - **OCR / Vision pipeline for scanned image-only PDFs**: Adds heavy compute cost, latency, or paid multimodal API usage per page; native selectable-text PDFs cover the primary contract/manual/report workflow cleanly for v1.
-- **Background job queue (Redis / BullMQ)**: Keeps local startup and self-hosting simple (Postgres + API container). Ingestion runs synchronously on upload so version activation is immediately verifiable.
 - **Cross-encoder reranking**: Hybrid vector + full-text RRF with strict relevance gating gives strong precision without adding another model dependency or extra latency to the free Gemini tier.
 - **Workspace/team sharing**: Intentionally omitted so privacy isolation remains single-owner and unambiguous (`user_id = caller`).
 
@@ -96,8 +97,8 @@ docs/plans/             Backend, frontend, and polish plans
 
 ## Biggest Risks
 
-1. **Image-only / scanned PDFs**: Because `pdfjs-dist` extracts text runs, scanned PDFs with no embedded text layer return `"No extractable text found in file"` rather than silently indexing empty chunks.
-2. **Gemini AI Studio free-tier rate limits**: Large PDFs with many chunks can hit per-minute embedding quotas. Mitigated via batching (100 texts/call) and exponential backoff on HTTP 429, though very large concurrent uploads would benefit from a rate-limited queue in v2.
+1. **Image-only / scanned PDFs**: Because `pdfjs-dist` extracts text runs, scanned PDFs with no embedded text layer fail cleanly with `"No extractable text found in file"` rather than silently indexing empty chunks.
+2. **Gemini AI Studio free-tier rate limits**: Large PDFs with many chunks can hit per-minute embedding quotas. Mitigated via batching (100 texts/call), exponential backoff on HTTP 429, and BullMQ job retries.
 3. **Prompt injection inside third-party documents**: Documents written by others could contain adversarial instructions. Mitigated by separating system grounding instructions from user/context blocks and verifying citations against retrieved chunk IDs, though strict output-policy monitoring remains important.
 4. **Multi-page or rotated complex PDF layouts**: Unusual multi-column magazine layouts or merged/rotated table cells can confuse heuristic row/column clustering compared to a dedicated layout-analysis model.
 
@@ -105,7 +106,7 @@ docs/plans/             Backend, frontend, and polish plans
 
 ## Verification
 
-- `bun run test` — Vitest unit & integration suite (`apps/api/tests/*`), including PGlite + `pgvector` tests for Better Auth guards, tenant isolation, atomic versioning, hard delete, hybrid retrieval gating, SSE streaming, R2/S3 + local storage fallback, parser, and chunker.
+- `bun run test` — Vitest unit & integration suite (`apps/api/tests/*`), including PGlite + `pgvector` tests for Better Auth guards, tenant isolation, atomic versioning, hard delete, hybrid retrieval gating, SSE streaming, R2/S3 + local storage fallback, Supabase pooler config, async BullMQ job flow, parser, and chunker.
 - `bun run check-types` — TypeScript checks across all workspace packages and apps.
 - `bun run lint` — ESLint checks across all workspace packages and apps.
 - `bun run build` — Production build for `@repo/common`, `@repo/providers`, `@repo/ui-clients`, `api`, and `web`.
