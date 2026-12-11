@@ -8,9 +8,9 @@ interface BrandLogoProps {
 }
 
 const SIZE_CLASS: Record<NonNullable<BrandLogoProps["size"]>, string> = {
-  sm: "size-6 rounded-md",
-  md: "size-8 rounded-lg",
-  lg: "size-9 rounded-xl",
+  sm: "size-8",
+  md: "size-10",
+  lg: "size-12",
 };
 
 /** Consistent DocLens emblem + optional wordmark using `public/doclens-logo.png`. */
@@ -22,19 +22,12 @@ export function BrandLogo({
 }: BrandLogoProps) {
   return (
     <span className={cn("inline-flex items-center gap-2.5", className)}>
-      <span
-        className={cn(
-          "inline-flex shrink-0 items-center justify-center overflow-hidden bg-white p-0.5 ring-1 ring-border/80 shadow-xs",
-          SIZE_CLASS[size],
-        )}
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/doclens-logo.png"
-          alt="DocLens"
-          className="size-full object-contain"
-        />
-      </span>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/doclens-logo.png"
+        alt="DocLens"
+        className={cn("shrink-0 object-contain", SIZE_CLASS[size])}
+      />
       {showWordmark ? (
         <span className="flex flex-col leading-none">
           <span className="font-semibold tracking-tight text-foreground">DocLens</span>

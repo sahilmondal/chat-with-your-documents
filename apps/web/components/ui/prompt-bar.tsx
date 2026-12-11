@@ -1,31 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   ArrowUp,
-  ChevronDown,
   Code,
   File,
   Image as ImageIcon,
-  LayoutGrid,
-  LayoutTemplate,
-  Lightbulb,
-  List,
   Mic,
-  Palette,
   Plus,
-  Scale,
   Search,
   Slash,
   Square,
-  Zap,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "cn";
 
-export type PromptMode = "Fast" | "Balanced" | "Thorough";
-export type PromptLayout = "compact" | "wide";
-type PanelId = "add" | "tools" | "layout" | "color" | "mode" | null;
+type PanelId = "add" | "tools" | null;
 
 export interface PromptBarMenuItem {
   id: string;
@@ -43,10 +33,6 @@ export interface PromptBarProps {
   onStop?: () => void;
   streaming?: boolean;
   disabled?: boolean;
-  mode?: PromptMode;
-  onModeChange?: (mode: PromptMode) => void;
-  layout?: PromptLayout;
-  onLayoutChange?: (layout: PromptLayout) => void;
   menuSide?: "top" | "bottom";
   addItems?: PromptBarMenuItem[];
   toolItems?: PromptBarMenuItem[];
@@ -54,20 +40,6 @@ export interface PromptBarProps {
   onVoiceError?: (message: string) => void;
   className?: string;
 }
-
-const modeIcons: Record<PromptMode, LucideIcon> = {
-  Fast: Zap,
-  Balanced: Scale,
-  Thorough: Lightbulb,
-};
-
-const accentColors = [
-  { hex: "#0f766e", label: "Teal" },
-  { hex: "#3b82f6", label: "Cobalt" },
-  { hex: "#e11d48", label: "Crimson" },
-  { hex: "#d97706", label: "Amber" },
-  { hex: "#7c3aed", label: "Violet" },
-];
 
 interface BrowserSpeechRecognition {
   lang: string;
@@ -88,10 +60,6 @@ export default function PromptBar({
   onStop,
   streaming = false,
   disabled = false,
-  mode: controlledMode,
-  onModeChange,
-  layout: controlledLayout,
-  onLayoutChange,
   menuSide = "top",
   addItems,
   toolItems,
@@ -101,10 +69,7 @@ export default function PromptBar({
 }: PromptBarProps) {
   const [uncontrolledValue, setUncontrolledValue] = useState("");
   const [openPanel, setOpenPanel] = useState<PanelId>(null);
-  const [uncontrolledMode, setUncontrolledMode] = useState<PromptMode>("Balanced");
-  const [uncontrolledLayout, setUncontrolledLayout] = useState<PromptLayout>("compact");
   const [recording, setRecording] = useState(false);
-  const [accent, setAccent] = useState(accentColors[0].hex);
   const [sending, setSending] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -112,22 +77,10 @@ export default function PromptBar({
 
   const isControlled = controlledValue !== undefined;
   const value = isControlled ? controlledValue : uncontrolledValue;
-  const mode = controlledMode ?? uncontrolledMode;
-  const layout = controlledLayout ?? uncontrolledLayout;
 
   const setValue = (next: string) => {
     if (!isControlled) setUncontrolledValue(next);
     onValueChange?.(next);
-  };
-
-  const setMode = (next: PromptMode) => {
-    if (controlledMode === undefined) setUncontrolledMode(next);
-    onModeChange?.(next);
-  };
-
-  const setLayout = (next: PromptLayout) => {
-    if (controlledLayout === undefined) setUncontrolledLayout(next);
-    onLayoutChange?.(next);
   };
 
   useEffect(() => {
@@ -230,7 +183,6 @@ export default function PromptBar({
     }
   };
 
-  const ModeIcon = modeIcons[mode];
   const panelVerticalClass = menuSide === "top" ? "bottom-11" : "top-11";
 
   const resolvedAddItems: PromptBarMenuItem[] = addItems ?? [
@@ -249,7 +201,6 @@ export default function PromptBar({
   return (
     <div
       ref={rootRef}
-      style={{ "--pb-accent": accent } as CSSProperties}
       className={cn(
         "prompt-bar-glow relative w-full max-w-[680px] rounded-[24px] bg-border p-[1.5px] shadow-sm transition-shadow focus-within:shadow-md",
         className,
@@ -338,119 +289,6 @@ export default function PromptBar({
           </div>
 
           <div className="flex items-center gap-1">
-            <div className="relative">
-              <button
-                type="button"
-                aria-label="Reading layout"
-                aria-expanded={openPanel === "layout"}
-                onClick={() => togglePanel("layout")}
-                className="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <LayoutGrid size={16} />
-              </button>
-              {openPanel === "layout" && (
-                <div
-                  className={cn(
-                    "absolute right-0 z-30 min-w-[175px] rounded-2xl bg-popover p-1.5 shadow-lg ring-1 ring-border",
-                    panelVerticalClass,
-                  )}
-                >
-                  <MenuItem
-                    icon={List}
-                    label="Compact view"
-                    selected={layout === "compact"}
-                    onClick={() => {
-                      setLayout("compact");
-                      setOpenPanel(null);
-                    }}
-                  />
-                  <MenuItem
-                    icon={LayoutTemplate}
-                    label="Wide view"
-                    selected={layout === "wide"}
-                    onClick={() => {
-                      setLayout("wide");
-                      setOpenPanel(null);
-                    }}
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="relative">
-              <button
-                type="button"
-                aria-label="Accent ring color"
-                aria-expanded={openPanel === "color"}
-                onClick={() => togglePanel("color")}
-                className="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <Palette size={16} />
-              </button>
-              {openPanel === "color" && (
-                <div
-                  className={cn(
-                    "absolute right-0 z-30 flex gap-2 rounded-2xl bg-popover p-2.5 shadow-lg ring-1 ring-border",
-                    panelVerticalClass,
-                  )}
-                >
-                  {accentColors.map((c) => (
-                    <button
-                      key={c.hex}
-                      type="button"
-                      aria-label={`Choose ${c.label} accent`}
-                      aria-pressed={accent === c.hex}
-                      onClick={() => setAccent(c.hex)}
-                      style={{ background: c.hex }}
-                      className={cn(
-                        "size-5 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        accent === c.hex ? "ring-2 ring-foreground ring-offset-2 ring-offset-popover" : "",
-                      )}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="relative">
-              <button
-                type="button"
-                aria-haspopup="listbox"
-                aria-expanded={openPanel === "mode"}
-                onClick={() => togglePanel("mode")}
-                className="mx-0.5 flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-xs font-medium text-secondary-foreground transition-colors hover:bg-secondary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <ModeIcon size={13} />
-                {mode}
-                <ChevronDown size={13} />
-              </button>
-              {openPanel === "mode" && (
-                <div
-                  role="listbox"
-                  className={cn(
-                    "absolute right-0 z-30 min-w-[160px] rounded-2xl bg-popover p-1.5 shadow-lg ring-1 ring-border",
-                    panelVerticalClass,
-                  )}
-                >
-                  {(Object.keys(modeIcons) as PromptMode[]).map((m) => {
-                    const Icon = modeIcons[m];
-                    return (
-                      <MenuItem
-                        key={m}
-                        icon={Icon}
-                        label={m}
-                        selected={m === mode}
-                        onClick={() => {
-                          setMode(m);
-                          setOpenPanel(null);
-                        }}
-                      />
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
             <button
               type="button"
               aria-label={recording ? "Stop dictation" : "Voice input"}
@@ -503,23 +341,16 @@ function MenuItem({
   icon: Icon,
   label,
   onClick,
-  selected,
 }: {
   icon: LucideIcon;
   label: string;
   onClick: () => void;
-  selected?: boolean;
 }) {
   return (
     <button
       type="button"
-      role="option"
-      aria-selected={selected}
       onClick={onClick}
-      className={cn(
-        "flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-popover-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        selected ? "bg-accent/70 font-medium text-accent-foreground" : "",
-      )}
+      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-popover-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <Icon size={15} />
       <span className="truncate">{label}</span>
