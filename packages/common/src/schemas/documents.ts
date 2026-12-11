@@ -37,10 +37,11 @@ export const DocumentVersionSchema = z
   .openapi("DocumentVersion");
 export type DocumentVersion = z.infer<typeof DocumentVersionSchema>;
 
-/** `GET /api/documents` list item: document + active version + version count. */
+/** `GET /api/documents` list item: document + active/latest version + version count. */
 export const DocumentListItemSchema = DocumentSchema.extend({
   versionCount: z.number().int().min(0).openapi({ example: 2 }),
   activeVersion: DocumentVersionSchema.nullable(),
+  latestVersion: DocumentVersionSchema.nullable(),
 }).openapi("DocumentListItem");
 export type DocumentListItem = z.infer<typeof DocumentListItemSchema>;
 

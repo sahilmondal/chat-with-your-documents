@@ -11,4 +11,5 @@ export type DocumentListItemAllOf = {
   /** @minimum 0 */
   versionCount: number;
   activeVersion: DocumentVersion;
+  latestVersion: DocumentVersion;
 };

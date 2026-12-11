@@ -1,62 +1,103 @@
 # Self-Hosting Guide
 
-DocLens is split into two stateless/minimal-state services so you can self-host it anywhere: a containerized **Express API** (`apps/api/Dockerfile`) and a **Next.js frontend** (`apps/web`), backed by **PostgreSQL + `pgvector`** and **Cloudflare R2** (or any S3-compatible bucket, with optional local disk fallback).
+DocLens is designed so every layer — **database**, **object storage**, **Redis queue**, **API**, **background worker**, and **frontend** — can be hosted independently on your choice of infrastructure.
 
 ---
 
-## 1. Architecture Overview
+## 1. Architecture & Component Matrix
 
-| Component | Recommended Self-Hosting Target | Notes |
+| Component | Self-Hosted Option | Managed / Cloud Option |
 |---|---|---|
-| **Database** | Any PostgreSQL 16+ with `pgvector` (Docker `pgvector/pgvector:pg16`, managed Postgres, or Supabase) | Schema, `vector` extension, HNSW, and GIN indexes auto-initialize on API boot. |
-| **Object Storage** | **Cloudflare R2** or any S3-compatible store (MinIO, AWS S3, Backblaze B2) | Recommended so the API container stays stateless; falls back to local disk volume (`UPLOAD_DIR`) if unconfigured. |
-| **Express API** | Any Docker host, VPS, or container PaaS using `apps/api/Dockerfile` | Exposes `GET /api/health` for container healthchecks. |
-| **Next.js Web** | Static/SSR hosting (Vercel, Cloudflare/OpenNext, Node container, or VPS behind Nginx/Caddy) | Talks to the API via `NEXT_PUBLIC_API_URL`. |
+| **PostgreSQL + `pgvector`** | Docker `pgvector/pgvector:pg16` or self-hosted Postgres 16+ | **Supabase Postgres** (Session `:5432` or Transaction Pooler `:6543`), Neon, RDS |
+| **Redis (Job Queue)** | Docker `redis:7-alpine` or self-hosted Redis | Upstash Redis, Redis Cloud, ElastiCache *(or omit `REDIS_URL` for inline processing)* |
+| **Object Storage** | Local persistent volume (`UPLOAD_DIR`) or MinIO | **Cloudflare R2**, **Supabase Storage (S3)**, AWS S3, Backblaze B2 |
+| **Express API + Worker** | Any Docker host, VPS, or container PaaS (`apps/api/Dockerfile`) | Single container (`RUN_WORKER=true`) or separate API (`RUN_WORKER=false`) + Worker (`node apps/api/dist/worker.js`) |
+| **Next.js Frontend** | Node/Docker container or static/SSR behind Nginx/Caddy | Vercel, Netlify, Cloudflare/OpenNext |
 
 ---
 
-## 2. Database Setup (PostgreSQL + `pgvector`)
+## 2. Database Setup (Self-Hosted PostgreSQL or Supabase)
 
-Ensure your database has the `vector` extension installed/allowed:
-- **Docker**: Use `pgvector/pgvector:pg16` (already configured in `docker-compose.yml`).
-- **Managed Postgres (Supabase, Neon, RDS, etc.)**: Enable `pgvector` if your provider restricts `CREATE EXTENSION` for non-superusers, then supply the connection string in `DATABASE_URL`.
+### Option A: Standard Self-Hosted PostgreSQL + `pgvector`
+1. Run PostgreSQL 16+ with the `pgvector` extension installed (for example `pgvector/pgvector:pg16`).
+2. Set `DATABASE_URL=postgres://<user>:<password>@<host>:5432/<db>`.
+3. On boot, `apps/api` automatically creates `vector` + `pgcrypto`, Better Auth tables, application tables, and the HNSW + GIN indexes.
+
+### Option B: Supabase PostgreSQL
+1. In **Supabase Dashboard → Database → Extensions**, ensure **`vector`** (`pgvector`) is enabled.
+2. Copy either connection string into `DATABASE_URL`:
+   - **Session Pooler (`:5432`) or Direct connection**: works out of the box with prepared statements enabled.
+   - **Transaction Pooler (`:6543` / Supavisor)**: automatically supported — `apps/api/src/db/index.ts` detects port `6543` (and `pooler.supabase.com` non-5432 URLs) and disables prepared statements (`prepare: false`). You can also force this explicitly via `DB_PREPARE=false`.
+3. If your Supabase DB role lacks `CREATE EXTENSION` privileges, `ensureDbReady()` verifies `vector` is already present in `pg_extension` and continues cleanly without failing.
 
 ---
 
-## 3. Object Storage Setup (Cloudflare R2 Primary / Local Fallback)
+## 3. Object Storage Setup (R2 / Supabase Storage / S3 / Local Disk)
 
-### Using Cloudflare R2 (Recommended for Production)
-1. Create a private R2 bucket (e.g. `doclens-uploads`) in Cloudflare Dashboard.
-2. Create an R2 API Token with **Object Read & Write** permissions scoped to that bucket.
-3. Configure the API container environment:
+DocLens uses `STORAGE_PROVIDER=auto` by default: when S3 credentials are provided, it uses S3-compatible object storage as the primary store; otherwise it falls back to local disk (`UPLOAD_DIR`).
+
+### Option A: Cloudflare R2 (Recommended)
+1. Create a private R2 bucket (e.g. `doclens-uploads`).
+2. Create an R2 API token with **Object Read & Write** permissions for that bucket.
+3. Configure:
    ```env
    STORAGE_PROVIDER=auto
    S3_BUCKET=doclens-uploads
    S3_ENDPOINT=https://<cloudflare-account-id>.r2.cloudflarestorage.com
    S3_REGION=auto
-   S3_ACCESS_KEY_ID=<your-r2-access-key-id>
-   S3_SECRET_ACCESS_KEY=<your-r2-secret-access-key>
-   # Optional prefix if sharing a bucket across environments:
+   S3_ACCESS_KEY_ID=<r2-access-key-id>
+   S3_SECRET_ACCESS_KEY=<r2-secret-access-key>
+   S3_FORCE_PATH_STYLE=false
    S3_PREFIX=prod
    ```
-   *(For MinIO or self-hosted S3 gateways that require path-style URLs, set `S3_FORCE_PATH_STYLE=true`.)*
 
-### Falling Back to a Persistent Disk Volume
-If you prefer a single-server disk volume instead of object storage, leave `S3_BUCKET`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY` unset (or set `STORAGE_PROVIDER=local`) and mount a persistent volume at `/app/uploads` (`UPLOAD_DIR=/app/uploads`).
+### Option B: Supabase Storage (S3 Protocol)
+1. Create a **private** bucket in Supabase Storage.
+2. Generate **S3 Access Keys** under **Project Settings → Storage → S3 Connection**.
+3. Configure:
+   ```env
+   STORAGE_PROVIDER=auto
+   S3_BUCKET=<your-private-bucket>
+   S3_ENDPOINT=https://<project-ref>.supabase.co/storage/v1/s3
+   S3_REGION=<your-project-region>
+   S3_ACCESS_KEY_ID=<supabase-s3-access-key-id>
+   S3_SECRET_ACCESS_KEY=<supabase-s3-secret-key>
+   S3_FORCE_PATH_STYLE=true
+   ```
+
+### Option C: MinIO / Self-Hosted S3
+Set `S3_ENDPOINT=https://minio.yourdomain.com`, `S3_REGION=us-east-1`, and `S3_FORCE_PATH_STYLE=true`.
+
+### Option D: Local Persistent Volume Fallback
+Leave `S3_BUCKET`, `S3_ACCESS_KEY_ID`, and `S3_SECRET_ACCESS_KEY` blank (or set `STORAGE_PROVIDER=local`) and mount a persistent volume at `/app/uploads` (`UPLOAD_DIR=/app/uploads`). Note: if you split API and Worker across separate containers, both must share a network/object store (R2/S3/Supabase Storage is strongly recommended over local disk).
 
 ---
 
-## 4. Deploying the Backend API (`apps/api/Dockerfile`)
+## 4. Background Job Queue (Redis + BullMQ)
 
-### Option A: Single-host Docker Compose
-1. Copy `.env.example` to `.env` and fill in production values (`BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `CORS_ORIGIN`, `GOOGLE_GENERATIVE_AI_API_KEY`, and your R2 credentials or local volume).
-2. Run:
-   ```sh
-   docker compose up --build -d
-   ```
+When `REDIS_URL` is set, document uploads are stored in object storage immediately (`status: "processing"`) and queued on BullMQ (`doclens-ingestion`) with exponential backoff retries (`attempts: 3`).
 
-### Option B: Any Container Host / PaaS / VPS
-Build from the **repository root** (so workspace packages `@repo/common` and `@repo/providers` are included):
+- **Single-container deployment (simplest)**:
+  Set `REDIS_URL=redis://...` and keep `RUN_WORKER=true` (the default). The Express server runs the BullMQ worker in-process and drains it gracefully on `SIGTERM`.
+- **Separated API + Worker containers (for independent scaling)**:
+  - On the **API container**: set `REDIS_URL=redis://...` and `RUN_WORKER=false`.
+  - On one or more **Worker containers** (using the same `doclens-api` image): set `REDIS_URL=redis://...`, `DATABASE_URL=...`, `GOOGLE_GENERATIVE_AI_API_KEY=...`, and S3/R2 env vars, and override the container command to:
+    ```sh
+    node apps/api/dist/worker.js
+    ```
+- **No Redis mode**:
+  Leave `REDIS_URL` unset; uploads are parsed, embedded, and activated inline during the upload request.
+
+---
+
+## 5. Deploying the Backend (`apps/api/Dockerfile`)
+
+### Option A: Full Stack via Docker Compose
+1. `cp .env.example .env` and fill in secrets (`BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `CORS_ORIGIN`, `GOOGLE_GENERATIVE_AI_API_KEY`, and your R2/S3/Supabase settings).
+2. `docker compose up --build -d` (starts `postgres` + `redis` + `api`).
+
+### Option B: Standalone Container Build (Any VPS or Container Host)
+Build from the **repository root** so workspace packages `@repo/common` and `@repo/providers` are bundled:
 
 ```sh
 docker build -f apps/api/Dockerfile -t doclens-api:latest .
@@ -65,6 +106,8 @@ docker run -d \
   -p 3001:3001 \
   -e PORT=3001 \
   -e DATABASE_URL="postgres://..." \
+  -e REDIS_URL="redis://..." \
+  -e RUN_WORKER="true" \
   -e BETTER_AUTH_SECRET="<32+ char random secret>" \
   -e BETTER_AUTH_URL="https://api.yourdomain.com" \
   -e CORS_ORIGIN="https://app.yourdomain.com" \
@@ -79,22 +122,19 @@ docker run -d \
 
 ---
 
-## 5. Reverse Proxy, HTTPS, and Cross-Origin Auth
+## 6. Reverse Proxy, HTTPS, and Cross-Origin Auth
 
-If your frontend (`https://app.yourdomain.com`) and API (`https://api.yourdomain.com`) are on different domains:
+When the frontend (`https://app.yourdomain.com`) and API (`https://api.yourdomain.com`) run on separate origins:
 1. Terminate TLS at your reverse proxy (Caddy, Nginx, Traefik, Cloudflare Tunnel, etc.) and forward `X-Forwarded-Proto: https` (Express has `trust proxy` enabled).
-2. Set `BETTER_AUTH_URL=https://api.yourdomain.com` (using `https://` automatically enables `SameSite=None; Secure` session cookies in Better Auth, and the `bearer` plugin exposes `set-auth-token` for browsers that block third-party cookies).
-3. Set `CORS_ORIGIN=https://app.yourdomain.com` (comma-separated if multiple origins are needed).
-4. Ensure your reverse proxy does **not** buffer SSE responses on `POST /api/chat/sessions/:id/messages` (for Nginx, set `proxy_buffering off;`).
+2. Set `BETTER_AUTH_URL=https://api.yourdomain.com` (`https://` enables `SameSite=None; Secure` cookies automatically, and Better Auth's `bearer` plugin exposes `set-auth-token` for browsers that block third-party cookies).
+3. Set `CORS_ORIGIN=https://app.yourdomain.com` (comma-separated for multiple origins).
+4. Disable response buffering for SSE streaming (`POST /api/chat/sessions/:id/messages`) in your proxy (for Nginx: `proxy_buffering off;`).
 
 ---
 
-## 6. Deploying the Frontend (`apps/web`)
+## 7. Deploying the Frontend (`apps/web`)
 
-- **Vercel / PaaS**: Point the project root to `apps/web` (or configure monorepo build `turbo run build --filter=web`) and set:
-  ```env
-  NEXT_PUBLIC_API_URL=https://api.yourdomain.com
-  ```
+- **Hosted PaaS (e.g. Vercel)**: Set root directory to `apps/web` (or build command `turbo run build --filter=web`) and set `NEXT_PUBLIC_API_URL=https://api.yourdomain.com`.
 - **Self-hosted Node.js**:
   ```sh
   bun install --frozen-lockfile
@@ -104,7 +144,7 @@ If your frontend (`https://app.yourdomain.com`) and API (`https://api.yourdomain
 
 ---
 
-## 7. Post-Deploy Verification
+## 8. Post-Deploy Verification
 
 1. `curl https://api.yourdomain.com/api/health` -> returns `{"status":"ok","db":"up"}`.
-2. Sign up at `https://app.yourdomain.com/signup`, upload a PDF with tables, verify chunks & summary appear, ask a cited question, upload a `v2` file to confirm `v1` is superseded, and delete the document to confirm hard deletion from Postgres and R2/storage.
+2. Sign up at `https://app.yourdomain.com/signup`, upload a PDF containing tables, confirm it transitions from `Processing` to `Ready` with a summary and suggested questions, ask a cited question, upload a `v2` file to confirm `v1` is superseded, and delete the document to verify hard removal from Postgres and object storage.

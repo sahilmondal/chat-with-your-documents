@@ -9,7 +9,7 @@ import {
 } from "@repo/common";
 import { currentUser, requireAuth } from "../middleware/auth.js";
 import { asyncHandler } from "../middleware/error.js";
-import { reqAi, reqDb, reqStorage } from "../lib/context.js";
+import { reqAi, reqDb, reqQueue, reqStorage } from "../lib/context.js";
 import {
   deleteDocument,
   getDocumentDetail,
@@ -55,7 +55,7 @@ documentsRouter.post(
         title: fields.title,
         replaceExisting: fields.replaceExisting,
       },
-      { db: reqDb(req), ai: reqAi(req), storage: reqStorage(req) },
+      { db: reqDb(req), ai: reqAi(req), storage: reqStorage(req), queue: reqQueue(req) },
     );
     res.status(201).json(detail);
   }),
@@ -83,7 +83,7 @@ documentsRouter.post(
         buffer: req.file.buffer,
       },
       id,
-      { db: reqDb(req), ai: reqAi(req), storage: reqStorage(req) },
+      { db: reqDb(req), ai: reqAi(req), storage: reqStorage(req), queue: reqQueue(req) },
     );
     res.status(201).json(detail);
   }),

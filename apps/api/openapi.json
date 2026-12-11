@@ -493,11 +493,15 @@
               },
               "activeVersion": {
                 "$ref": "#/components/schemas/DocumentVersion"
+              },
+              "latestVersion": {
+                "$ref": "#/components/schemas/DocumentVersion"
               }
             },
             "required": [
               "versionCount",
-              "activeVersion"
+              "activeVersion",
+              "latestVersion"
             ]
           }
         ]

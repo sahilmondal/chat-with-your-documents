@@ -26,6 +26,21 @@ const EnvSchema = z
     GOOGLE_GENERATIVE_AI_API_KEY: optionalNonEmpty,
     PORT: z.coerce.number().int().min(1).max(65535).default(3001),
     CORS_ORIGIN: z.string().min(1).default("http://localhost:3000"),
+    DB_PREPARE: z.preprocess(
+      (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+      z
+        .union([z.boolean(), z.enum(["true", "false"])])
+        .optional()
+        .transform((v) => (v === undefined ? undefined : v === true || v === "true")),
+    ),
+    REDIS_URL: optionalNonEmpty,
+    RUN_WORKER: z.preprocess(
+      (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+      z
+        .union([z.boolean(), z.enum(["true", "false"])])
+        .default(true)
+        .transform((v) => v === true || v === "true"),
+    ),
     STORAGE_PROVIDER: z.enum(["auto", "s3", "local"]).default("auto"),
     UPLOAD_DIR: z.string().min(1).default("./uploads"),
     S3_BUCKET: optionalNonEmpty,
