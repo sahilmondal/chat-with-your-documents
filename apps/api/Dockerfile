@@ -1,4 +1,4 @@
-# DocLens API — multi-stage build (Dokploy-ready). Build from the repo root:
+# DocLens API — multi-stage production image. Build from the repo root:
 #   docker build -f apps/api/Dockerfile .
 
 FROM oven/bun:1.4.5 AS build

@@ -11,8 +11,8 @@ import {
   type SupportedMimeType,
 } from "@repo/common";
 import { createAiProvider, type AiProvider } from "@repo/providers/ai";
-import { LocalStorageProvider, documentStoragePath, type StorageProvider } from "@repo/providers/storage";
-import { getEnv } from "../config/env.js";
+import { documentStoragePath, type StorageProvider } from "@repo/providers/storage";
+import { createConfiguredStorage } from "../lib/context.js";
 import { type Db, getDb } from "../db/index.js";
 import { documentChunks, documents, documentVersions } from "../db/schema.js";
 import { chunkParsedDocument } from "./chunker.service.js";
@@ -28,11 +28,10 @@ export interface IngestDeps {
 /** Production wiring; tests inject fakes. */
 export function defaultIngestDeps(): IngestDeps {
   const { db } = getDb();
-  const env = getEnv();
   return {
     db,
     ai: createAiProvider(),
-    storage: new LocalStorageProvider(env.UPLOAD_DIR),
+    storage: createConfiguredStorage(),
   };
 }
 
