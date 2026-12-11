@@ -91,7 +91,7 @@ export function Markdown({
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
-          p: inline ? ({ children }) => <>{children}</> : undefined,
+          ...(inline ? { p: ({ children }) => <>{children}</> } : {}),
           pre: ({ children }) => {
             const { code, language } = extractCodeText(children);
             return (
@@ -152,11 +152,15 @@ export function Markdown({
                 );
               }
             }
+            const isSafeExternal = Boolean(href && /^(https?:|mailto:)/i.test(href));
+            if (!isSafeExternal) {
+              return <span>{children}</span>;
+            }
             return (
               <a
                 href={href}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="text-primary underline underline-offset-4 hover:opacity-80"
               >
                 {children}

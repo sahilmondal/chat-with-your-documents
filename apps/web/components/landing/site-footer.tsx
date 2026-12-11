@@ -1,11 +1,17 @@
-import Link from "next/link"
-import { UploadIcon } from "lucide-react"
+"use client";
 
-import { Button } from "@/components/ui/button"
+import Link from "next/link";
+import { useGetApiAuthGetSession } from "@repo/ui-clients";
+import { ArrowRightIcon, LayoutDashboardIcon, UploadIcon } from "lucide-react";
+import { BrandLogo } from "@/components/shared/brand-logo";
+import { Button } from "@/components/ui/button";
 
 export function SiteFooter() {
+  const { data } = useGetApiAuthGetSession();
+  const isLoggedIn = Boolean(data?.user);
+
   return (
-    <footer className="border-t border-border">
+    <footer className="border-t border-border bg-muted/20">
       <div className="mx-auto flex max-w-6xl flex-col gap-12 px-6 py-16">
         <div className="flex max-w-2xl flex-col gap-6">
           <h2 className="text-3xl font-semibold tracking-tight text-balance">
@@ -16,19 +22,28 @@ export function SiteFooter() {
             ask what it actually says, and check every answer against the page.
           </p>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Button size="lg" className="w-full sm:w-auto" render={<Link href="/signup" />}>
-              <UploadIcon data-icon="inline-start" />
-              Start uploading
-            </Button>
-            <Button variant="outline" size="lg" className="w-full sm:w-auto" render={<Link href="/login" />}>
-              Sign in
-            </Button>
+            {isLoggedIn ? (
+              <Button size="lg" className="w-full sm:w-auto" render={<Link href="/app" />}>
+                <LayoutDashboardIcon data-icon="inline-start" />
+                Open Dashboard
+                <ArrowRightIcon data-icon="inline-end" />
+              </Button>
+            ) : (
+              <>
+                <Button size="lg" className="w-full sm:w-auto" render={<Link href="/signup" />}>
+                  <UploadIcon data-icon="inline-start" />
+                  Start uploading
+                </Button>
+                <Button variant="outline" size="lg" className="w-full sm:w-auto" render={<Link href="/login" />}>
+                  Sign in
+                </Button>
+              </>
+            )}
           </div>
         </div>
         <div className="flex flex-col gap-4 border-t border-border pt-8 sm:flex-row sm:items-center sm:justify-between">
-          <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
-            <span aria-hidden className="size-4 rounded-[4px] bg-primary" />
-            DocLens
+          <Link href="/" className="w-fit rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <BrandLogo size="sm" />
           </Link>
           <p className="font-mono text-xs text-muted-foreground">
             Next.js · Express · PostgreSQL + pgvector · Better Auth · Google Gemini
@@ -36,5 +51,5 @@ export function SiteFooter() {
         </div>
       </div>
     </footer>
-  )
+  );
 }

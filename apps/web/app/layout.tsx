@@ -9,6 +9,11 @@ export const metadata: Metadata = {
   title: "DocLens — Chat With Your Documents",
   description:
     "Upload PDFs, DOCX, CSV, and Markdown files, then ask questions and verify every answer with cited sources.",
+  icons: {
+    icon: "/doclens-logo.png",
+    shortcut: "/doclens-logo.png",
+    apple: "/doclens-logo.png",
+  },
 }
 
 const fontSans = Geist({

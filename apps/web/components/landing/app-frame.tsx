@@ -1,11 +1,12 @@
 "use client"
 
 import { useState } from "react"
-import { BanIcon, BotMessageSquareIcon, CircleCheckIcon, QuoteIcon } from "lucide-react"
+import { BanIcon, CircleCheckIcon, QuoteIcon } from "lucide-react"
 import { cn } from "cn"
 
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
+import { Orb } from "@/components/ui/thinking-orbs"
 import {
   Table,
   TableBody,
@@ -208,7 +209,7 @@ export function AppFrame() {
           <Separator />
           <div className="flex flex-col gap-4 text-[15px] leading-relaxed">
             <div className="flex items-center gap-2 text-sm font-medium">
-              <BotMessageSquareIcon aria-hidden className="size-4 text-primary" />
+              <Orb state="base" size={18} className="text-primary" />
               DocLens
             </div>
             {sample.blocks.map((block, i) =>

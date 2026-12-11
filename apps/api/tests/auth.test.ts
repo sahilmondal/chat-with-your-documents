@@ -63,4 +63,40 @@ describe("better-auth session guard", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual([]);
   });
+
+  it("updates display name and changes password", async () => {
+    const email = "profile@example.com";
+    const { token } = await signUp(ctx.agent, email);
+
+    const rename = await ctx.agent
+      .post("/api/auth/update-user")
+      .set(authHeader(token))
+      .send({ name: "Ada Updated" });
+    expect(rename.status).toBe(200);
+
+    const afterRename = await ctx.agent.get("/api/auth/get-session").set(authHeader(token));
+    expect(afterRename.body.user.name).toBe("Ada Updated");
+
+    const badPass = await ctx.agent
+      .post("/api/auth/change-password")
+      .set(authHeader(token))
+      .send({ currentPassword: "wrong-password", newPassword: "new-password-456" });
+    expect(badPass.status).toBe(400);
+
+    const changed = await ctx.agent
+      .post("/api/auth/change-password")
+      .set(authHeader(token))
+      .send({ currentPassword: "password-123", newPassword: "new-password-456", revokeOtherSessions: true });
+    expect(changed.status).toBe(200);
+
+    const oldSignIn = await ctx.agent
+      .post("/api/auth/sign-in/email")
+      .send({ email, password: "password-123" });
+    expect(oldSignIn.status).toBe(401);
+
+    const newSignIn = await ctx.agent
+      .post("/api/auth/sign-in/email")
+      .send({ email, password: "new-password-456" });
+    expect(newSignIn.status).toBe(200);
+  });
 });

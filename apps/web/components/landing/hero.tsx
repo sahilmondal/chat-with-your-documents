@@ -1,9 +1,14 @@
-import Link from "next/link"
-import { UploadIcon } from "lucide-react"
+"use client";
 
-import { Button } from "@/components/ui/button"
+import Link from "next/link";
+import { useGetApiAuthGetSession } from "@repo/ui-clients";
+import { ArrowRightIcon, LayoutDashboardIcon, UploadIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 export function Hero() {
+  const { data } = useGetApiAuthGetSession();
+  const isLoggedIn = Boolean(data?.user);
+
   return (
     <div className="flex max-w-2xl flex-col gap-6">
       <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
@@ -14,14 +19,24 @@ export function Hero() {
         in plain language and pins every claim to the exact page it came from.
       </p>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <Button size="lg" className="w-full sm:w-auto" render={<Link href="/signup" />}>
-          <UploadIcon data-icon="inline-start" />
-          Start uploading
-        </Button>
-        <Button variant="outline" size="lg" className="w-full sm:w-auto" render={<Link href="/login" />}>
-          Sign in
-        </Button>
+        {isLoggedIn ? (
+          <Button size="lg" className="w-full sm:w-auto" render={<Link href="/app" />}>
+            <LayoutDashboardIcon data-icon="inline-start" />
+            Open Dashboard
+            <ArrowRightIcon data-icon="inline-end" />
+          </Button>
+        ) : (
+          <>
+            <Button size="lg" className="w-full sm:w-auto" render={<Link href="/signup" />}>
+              <UploadIcon data-icon="inline-start" />
+              Start uploading
+            </Button>
+            <Button variant="outline" size="lg" className="w-full sm:w-auto" render={<Link href="/login" />}>
+              Sign in
+            </Button>
+          </>
+        )}
       </div>
     </div>
-  )
+  );
 }
