@@ -169,20 +169,20 @@ export function AuthCard({ mode }: { mode: "login" | "signup" }) {
             {isLogin ? (
               <>
                 New to DocLens?{" "}
-                <Button variant="link" size="sm" render={<Link href="/signup" />}>
+                <Button variant="link" size="sm" nativeButton={false} render={<Link href="/signup" />}>
                   Create an account
                 </Button>
               </>
             ) : (
               <>
                 Already have an account?{" "}
-                <Button variant="link" size="sm" render={<Link href="/login" />}>
+                <Button variant="link" size="sm" nativeButton={false} render={<Link href="/login" />}>
                   Sign in
                 </Button>
               </>
             )}
           </p>
-          <Button variant="ghost" size="sm" render={<Link href="/" />}>
+          <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/" />}>
             <ArrowLeftIcon data-icon="inline-start" />
             Back to home
           </Button>

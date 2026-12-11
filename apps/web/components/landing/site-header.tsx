@@ -33,16 +33,16 @@ export function SiteHeader() {
           {isLoading ? (
             <Skeleton className="h-8 w-28 rounded-lg" />
           ) : isLoggedIn ? (
-            <Button size="sm" render={<Link href="/app" />}>
+            <Button size="sm" nativeButton={false} render={<Link href="/app" />}>
               <LayoutDashboardIcon data-icon="inline-start" />
               Dashboard
             </Button>
           ) : (
             <>
-              <Button variant="ghost" size="sm" render={<Link href="/login" />}>
+              <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/login" />}>
                 Sign in
               </Button>
-              <Button size="sm" render={<Link href="/signup" />}>
+              <Button size="sm" nativeButton={false} render={<Link href="/signup" />}>
                 Open workspace
                 <ArrowRightIcon data-icon="inline-end" />
               </Button>
