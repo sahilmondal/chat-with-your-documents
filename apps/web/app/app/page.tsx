@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useGetApiAuthGetSession } from "@repo/ui-clients";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAuthStore } from "@/stores/use-auth-store";
 import { WorkspaceShell } from "@/components/workspace/workspace-shell";
 
 function WorkspaceSkeleton() {
@@ -25,11 +26,15 @@ function WorkspaceSkeleton() {
 
 export default function AppPage() {
   const router = useRouter();
+  const clearAuth = useAuthStore((state) => state.clearAuth);
   const { data, isLoading } = useGetApiAuthGetSession();
 
   useEffect(() => {
-    if (!isLoading && !data) router.replace("/login");
-  }, [data, isLoading, router]);
+    if (!isLoading && !data) {
+      clearAuth();
+      router.replace("/login");
+    }
+  }, [clearAuth, data, isLoading, router]);
 
   if (isLoading || !data) return <WorkspaceSkeleton />;
   return <WorkspaceShell />;

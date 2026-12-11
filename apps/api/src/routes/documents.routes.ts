@@ -107,9 +107,20 @@ documentsRouter.get(
     const storage = reqStorage(req);
     try {
       const stream = await storage.getStream(file.storagePath);
+      const safeName =
+        file.fileName
+          .replace(/[\r\n\x00-\x1f\x7f"\\;]/g, "_")
+          .trim() || "document";
+      const encodedName = encodeURIComponent(safeName);
       res.setHeader("Content-Type", file.mimeType);
       res.setHeader("Content-Length", String(file.fileSize));
-      res.setHeader("Content-Disposition", `inline; filename="${file.fileName.replace(/"/g, "")}"`);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+      res.setHeader("Cache-Control", "private, no-store");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="${safeName.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodedName}`,
+      );
       stream.pipe(res);
     } catch {
       throw new NotFoundError("File not found in storage");

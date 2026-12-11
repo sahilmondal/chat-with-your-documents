@@ -6,15 +6,15 @@ import { Button } from "@/components/ui/button";
 
 export function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
-  const dark = resolvedTheme === "dark";
   return (
     <Button
       variant="ghost"
       size="icon-sm"
-      onClick={() => setTheme(dark ? "light" : "dark")}
-      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+      onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+      aria-label="Toggle color theme"
     >
-      {dark ? <SunIcon /> : <MoonIcon />}
+      <SunIcon className="hidden dark:block" />
+      <MoonIcon className="block dark:hidden" />
     </Button>
   );
 }

@@ -73,6 +73,15 @@ function validateUpload(file: IngestFile): SupportedMimeType {
     throw new PayloadTooLargeError(`File exceeds the ${MAX_FILE_SIZE_BYTES / 1024 / 1024}MB limit`);
   }
   if (file.buffer.length === 0) throw new BadRequestError("File is empty");
+  if (mimeType === "application/pdf" && !file.buffer.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
+    throw new BadRequestError("Invalid PDF file header");
+  }
+  if (
+    mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" &&
+    !(file.buffer[0] === 0x50 && file.buffer[1] === 0x4b && file.buffer[2] === 0x03 && file.buffer[3] === 0x04)
+  ) {
+    throw new BadRequestError("Invalid DOCX archive header");
+  }
   return mimeType;
 }
 

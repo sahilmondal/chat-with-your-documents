@@ -10,6 +10,7 @@ import { getAuth } from "./auth/index.js";
 import { corsOrigins, getEnv } from "./config/env.js";
 import type { Db } from "./db/index.js";
 import { asyncHandler, errorHandler } from "./middleware/error.js";
+import { rateLimit } from "./middleware/rate-limit.js";
 import { buildOpenApiDocument } from "./openapi/registry.js";
 import { chatRouter } from "./routes/chat.routes.js";
 import { documentsRouter } from "./routes/documents.routes.js";
@@ -52,8 +53,8 @@ export function createApp(deps: AppDeps = {}): Express {
     res.json(buildOpenApiDocument());
   });
   app.use("/api/health", healthRouter);
-  app.use("/api/documents", documentsRouter);
-  app.use("/api/chat", chatRouter);
+  app.use("/api/documents", rateLimit({ windowMs: 60_000, max: 120, keyPrefix: "docs" }), documentsRouter);
+  app.use("/api/chat", rateLimit({ windowMs: 60_000, max: 60, keyPrefix: "chat" }), chatRouter);
 
   app.use(
     asyncHandler(async (req) => {

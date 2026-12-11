@@ -65,7 +65,6 @@ export function ChatView() {
   const pendingPrompt = useWorkspaceStore((state) => state.pendingPrompt);
   const setPendingPrompt = useWorkspaceStore((state) => state.setPendingPrompt);
   const setActiveView = useWorkspaceStore((state) => state.setActiveView);
-  const chatLayout = useWorkspaceStore((state) => state.chatLayout);
   const setAgentActivity = useWorkspaceStore((state) => state.setAgentActivity);
 
   const [streaming, setStreaming] = useState<StreamingState | null>(null);
@@ -197,7 +196,7 @@ export function ChatView() {
   }
 
   const showEmpty = messages.length === 0 && !streaming && !detailQuery.isLoading;
-  const containerWidth = chatLayout === "wide" ? "max-w-5xl" : "max-w-3xl";
+  const containerWidth = "max-w-3xl";
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
